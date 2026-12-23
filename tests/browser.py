@@ -1,0 +1,210 @@
+"""Run with pixi run -e browser browser-test. No teaching data required."""
+
+import base64
+import secrets
+import shutil
+import socket
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+
+import uvicorn
+from PIL import Image
+from playwright.sync_api import expect, sync_playwright
+
+import server
+
+
+def sample_library(root):
+    public = root / "public"
+    for asset in server.ASSETS:
+        target = public / asset
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(server.PUBLIC / asset, target)
+    slides = public / "slides"
+    slides.mkdir()
+    for name in ("Kidney", "Liver"):
+        (slides / f"{name}.dzi").write_text(
+            '<Image xmlns="http://schemas.microsoft.com/deepzoom/2008" '
+            'TileSize="256" Overlap="0" Format="jpg">'
+            '<Size Width="128" Height="128"/></Image>'
+        )
+        for level in range(8):
+            folder = slides / f"{name}_files" / str(level)
+            folder.mkdir(parents=True)
+            Image.new("RGB", (2**level, 2**level), "pink").save(folder / "0_0.jpg")
+    return public
+
+
+class BrowserTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temp.cleanup)
+        server.PUBLIC = sample_library(Path(temp.name).resolve())
+        server.KEY = secrets.token_urlsafe()
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        server.LOCAL = server.ORIGIN = f"http://127.0.0.1:{sock.getsockname()[1]}"
+        app = uvicorn.Server(uvicorn.Config(server.app, log_level="warning"))
+        thread = threading.Thread(target=app.run, kwargs={"sockets": [sock]})
+        thread.start()
+        cls.addClassCleanup(thread.join)
+        cls.addClassCleanup(setattr, app, "should_exit", True)
+        pw = cls.enterClassContext(sync_playwright())
+        channel = None if Path(pw.chromium.executable_path).exists() else "chrome"
+        cls.browser = pw.chromium.launch(channel=channel)
+        cls.addClassCleanup(cls.browser.close)
+
+    def setUp(self):
+        self.errors = []
+
+    def tearDown(self):
+        self.assertEqual(self.errors, [])
+
+    def new_page(self):
+        page = self.browser.new_page(viewport={"width": 1440, "height": 960})
+        page.set_default_timeout(5000)
+        self.addCleanup(page.close)
+        page.on("pageerror", lambda error: self.errors.append(str(error)))
+        return page
+
+    def open_viewer(self, query=""):
+        page = self.new_page()
+        page.goto(server.ORIGIN + "/" + query)
+        expect(page.locator("#pdf")).to_be_enabled()
+        return page
+
+    def test_config_error_and_recovery(self):
+        page = self.new_page()
+        page.route("**/config.json", lambda route: route.fulfill(status=503), times=1)
+        page.goto(server.ORIGIN)
+        expect(page.locator("#status")).to_contain_text("Cannot load configuration")
+        page.reload()
+        expect(page.locator("#pdf")).to_be_enabled()
+
+    def test_snapshot_eviction(self):
+        page = self.new_page()
+        page.route(
+            "**/config.json",
+            lambda route: route.fulfill(json={**server.VIEWER, "snapshotMiB": 1}),
+        )
+        page.goto(server.ORIGIN)
+        expect(page.locator("#pdf")).to_be_enabled()
+        # Pad each JPEG so exactly one fits, regardless of browser compression.
+        page.evaluate(
+            """() => {
+            const original = HTMLCanvasElement.prototype.toBlob;
+            HTMLCanvasElement.prototype.toBlob = function(done, type, quality) {
+                original.call(this, blob => done(new Blob(
+                    [blob, new Uint8Array(600 * 1024)], {type}
+                )), type, quality);
+            };
+        }"""
+        )
+        for slide in ("Kidney", "Liver"):
+            expect(page.locator("#title")).to_have_text(slide)
+            page.wait_for_function(
+                """async () => {
+                const {active} = await import('/state.js');
+                return active.ready && active.item.getFullyLoaded();
+            }"""
+            )
+            page.click("#saveSlide")
+            page.wait_for_function(
+                """async id => {
+                const {snapshots} = await import('/deck.js');
+                const {deck} = await import('/state.js');
+                return snapshots.size === 1 && snapshots.get(deck.drafts.get(id))?.size > 0;
+            }""",
+                arg=slide,
+            )
+            if slide == "Kidney":
+                page.click("#next")
+        expect(page.locator("#setCount")).to_have_text("2")
+        # Export reconstructs the evicted view without losing its saved record.
+        with page.expect_request("**/Kidney.dzi"), page.expect_download():
+            page.click("#allPdf")
+        page.once("dialog", lambda dialog: dialog.accept())
+        page.click("#clearSet")
+        self.assertEqual(
+            page.evaluate("async () => (await import('/deck.js')).snapshots.size"), 0
+        )
+
+    def test_library_drawing_and_pdf(self):
+        page = self.open_viewer()
+        page.click("#browse")
+        page.click("#rows")
+        page.fill("#query", "liver")
+        expect(page.locator(".specimen")).to_have_count(1)
+        page.fill("#query", "")
+        page.locator(".specimen").first.click()
+        page.click("#draw")
+        box = page.locator("#ink").bounding_box()
+        x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + 60, y + 40, steps=5)
+        page.mouse.up()
+        expect(page.locator("#undo")).to_be_enabled()
+        page.fill("#comment", "My note")
+        page.click("#saveSlide")
+        page.click("#next")
+        expect(page.locator("#title")).to_have_text("Liver")
+        page.click("#saveSlide")
+        expect(page.locator("#setCount")).to_have_text("2")
+        page.select_option("#savedSlides", "Kidney")
+        expect(page.locator("#comment")).to_have_value("My note")
+        expect(page.locator("#lines > *")).to_have_count(1)
+        for button, count in [("#pdf", 1), ("#allPdf", 2)]:
+            with page.expect_download(timeout=10000) as event:
+                page.click(button)
+            data = base64.b64encode(event.value.path().read_bytes()).decode()
+            pages = page.evaluate(
+                "async data => (await PDFLib.PDFDocument.load(data)).getPageCount()",
+                data,
+            )
+            self.assertEqual(pages, count)
+
+    def test_independent_presenters(self):
+        pairs = []
+        for _ in range(2):
+            teacher = self.open_viewer()
+            teacher.fill("#comment", "Private")
+            teacher.once("dialog", lambda dialog: dialog.accept(server.KEY))
+            teacher.click("#present")
+            expect(teacher.locator("#qr")).to_be_visible()
+            code = teacher.inner_text("#joinCode")
+            teacher.click("#doneCard")
+            student = self.open_viewer("?session=" + code)
+            expect(student.locator("body.following")).to_have_count(1)
+            expect(student.locator("#comment")).to_have_value("")
+            pairs.append((teacher, student))
+        (first, a), (second, b) = pairs
+        first.click("#next")
+        expect(a.locator("#title")).to_have_text("Liver")
+        expect(b.locator("#title")).to_have_text("Kidney")
+        a.fill("#comment", "Student note")
+        expect(first.locator("#comment")).to_have_value("")
+        a.click("#saveSlide")
+        expect(a.locator("#setCount")).to_have_text("1")
+        expect(first.locator("#savedSlides option[value=Liver]")).to_have_count(0)
+        expect(a.locator("#savedSlides option[value=Liver]")).to_have_count(1)
+        first.click("#previous")
+        second.click("#next")
+        expect(a.locator("#title")).to_have_text("Kidney")
+        expect(b.locator("#title")).to_have_text("Liver")
+        expect(a.locator("#comment")).to_have_value("")
+        first.click("#next")
+        expect(a.locator("#comment")).to_have_value("Student note")
+        expect(b.locator("#comment")).to_have_value("")
+        expect(first.locator("#comment")).to_have_value("")
+        for teacher, student in pairs:
+            teacher.click("#present")
+            expect(student.locator("body.following")).to_have_count(0)
+            expect(teacher.locator("#comment")).to_have_value("Private")
+
+
+if __name__ == "__main__":
+    unittest.main()

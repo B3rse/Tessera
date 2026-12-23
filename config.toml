@@ -1,0 +1,12 @@
+[server]
+max_sessions = 32
+session_seconds = 180
+max_view_bytes = 2_000_000
+
+# Public settings sent to every browser. Keep credentials out of this file.
+[viewer]
+pollMs = 1000
+heartbeatMs = 5000
+snapshotMiB = 64
+snapshotPixels = 2048
+pageSize = 24

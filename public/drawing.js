@@ -1,18 +1,19 @@
+import { el, active, v } from './state.js';
+
 const ink = el('ink'),
   lines = el('lines');
-let strokes = [],
-  tool = 'pan',
+let tool = 'pan',
   current = null;
 const historyStack = [];
 
 // Store image pixels. Only the group transform changes during navigation.
 function align() {
-  if (!item) return;
+  if (!active.item) return;
   const origin = v.viewport.pixelFromPoint(
-    item.imageToViewportCoordinates(0, 0),
+    active.item.imageToViewportCoordinates(0, 0),
     true,
   );
-  const scale = item.viewportToImageZoom(v.viewport.getZoom(true));
+  const scale = active.item.viewportToImageZoom(v.viewport.getZoom(true));
   lines.setAttribute(
     'transform',
     `translate(${origin.x} ${origin.y}) scale(${scale})`,
@@ -32,13 +33,13 @@ function line(points) {
 function paint() {
   align();
   lines.replaceChildren();
-  strokes.forEach(line);
+  active.strokes.forEach(line);
   el('undo').disabled = !historyStack.length;
 }
 function setTool(name) {
   tool = name;
   if (tool !== 'pan') {
-    if (adding) el('add').click();
+    if (active.adding) el('add').click();
     tool = name;
     el('visible').checked = true;
     lines.style.display = '';
@@ -59,7 +60,7 @@ el('visible').onchange = () => {
 };
 el('undo').onclick = () => {
   if (!historyStack.length) return;
-  strokes = historyStack.pop();
+  active.strokes = historyStack.pop();
   el('visible').checked = true;
   lines.style.display = '';
   paint();
@@ -68,17 +69,17 @@ function position(e) {
   const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(
     lines.getScreenCTM().inverse(),
   );
-  const size = item.getContentSize();
+  const size = active.item.getContentSize();
   if (p.x >= 0 && p.y >= 0 && p.x < size.x && p.y < size.y)
     return [Math.round(p.x), Math.round(p.y)];
 }
 ink.onpointerdown = (e) => {
-  if (!item || !e.isPrimary || e.button !== 0) return;
+  if (!active.item || !e.isPrimary || e.button !== 0) return;
   if (tool === 'erase') {
     const i = Array.from(lines.children).indexOf(e.target);
     if (i >= 0) {
-      historyStack.push(strokes.slice());
-      strokes.splice(i, 1);
+      historyStack.push(active.strokes.slice());
+      active.strokes.splice(i, 1);
       paint();
     }
     return;
@@ -100,8 +101,8 @@ ink.onpointermove = (e) => {
 ink.onpointerup = (e) => {
   if (!current || !e.isPrimary) return;
   if (current.points.length > 1) {
-    historyStack.push(strokes.slice());
-    strokes.push(current.points);
+    historyStack.push(active.strokes.slice());
+    active.strokes.push(current.points);
     el('undo').disabled = false;
   } else current.node.remove();
   current = null;
@@ -112,3 +113,5 @@ ink.onlostpointercapture = (e) => {
     current = null;
   }
 };
+
+export { paint, setTool, historyStack, lines };

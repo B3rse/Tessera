@@ -1,58 +1,7 @@
-let exporting = false;
+import { deck, active, el, session, v, config } from './state.js';
+import { draftState, snapshots, renderDeck } from './deck.js';
 
-// Composite at the viewer's backing resolution, without navigator or controls.
-function capture(viewer, view, limit = Infinity) {
-  const source = viewer.drawer.canvas;
-  const canvas = document.createElement('canvas');
-  const scale = Math.min(1, limit / Math.max(source.width, source.height));
-  canvas.width = Math.max(1, Math.round(source.width * scale));
-  canvas.height = Math.max(1, Math.round(source.height * scale));
-  const c = canvas.getContext('2d');
-  c.fillStyle = '#edece9';
-  c.fillRect(0, 0, canvas.width, canvas.height);
-  c.drawImage(source, 0, 0, canvas.width, canvas.height);
-  const w = viewer.container.clientWidth,
-    h = viewer.container.clientHeight;
-  c.scale(canvas.width / w, canvas.height / h);
-  const project = ([x, y]) =>
-    viewer.viewport.pixelFromPoint(
-      viewer.world.getItemAt(0).imageToViewportCoordinates(x, y),
-      true,
-    );
-  if (view.ink) {
-    c.strokeStyle = '#0757cd';
-    c.lineWidth = 3;
-    c.lineJoin = c.lineCap = 'round';
-    for (const path of view.strokes) {
-      c.beginPath();
-      for (const p of path) {
-        const { x, y } = project(p);
-        c.lineTo(x, y);
-      }
-      c.stroke();
-    }
-  }
-  const labels = [];
-  if (view.pins)
-    view.notes.forEach((note, i) => {
-      const { x, y } = project([note.x, note.y]);
-      if (x < 0 || y < 0 || x > w || y > h) return;
-      c.beginPath();
-      c.arc(x, y, 15, 0, Math.PI * 2);
-      c.fillStyle = '#006961';
-      c.fill();
-      c.strokeStyle = 'white';
-      c.lineWidth = 2;
-      c.stroke();
-      c.fillStyle = 'white';
-      c.textAlign = 'center';
-      c.textBaseline = 'middle';
-      c.font = '15px system-ui';
-      c.fillText(i + 1, x, y);
-      labels.push(i + 1 + '. ' + note.text);
-    });
-  return { canvas, labels };
-}
+import { capture } from './capture.js';
 
 async function savedImage(entry, view) {
   if (entry) {
@@ -71,10 +20,10 @@ async function savedImage(entry, view) {
 // Render saved bounds independently so a live class never sees export navigation.
 async function renderSaved(view) {
   const host = document.createElement('div');
-  const scale = 1500 / Math.max(view.width, view.height);
+  const scale = config.snapshotPixels / Math.max(view.width, view.height);
   Object.assign(host.style, {
     position: 'fixed',
-    left: '-3000px',
+    right: '100%',
     top: '0',
     width: Math.max(1, Math.round(view.width * scale)) + 'px',
     height: Math.max(1, Math.round(view.height * scale)) + 'px',
@@ -110,7 +59,7 @@ async function renderSaved(view) {
       });
       viewer.open('slides/' + view.slide + '.dzi');
     });
-    return capture(viewer, view);
+    return capture(viewer, view, config.snapshotPixels);
   } finally {
     clearTimeout(timer);
     viewer.destroy();
@@ -180,7 +129,7 @@ async function addPage(pdf, draft, { canvas, labels }, total) {
     c.fillStyle = 'white';
     c.fillRect(0, 0, 595, size);
     c.translate(0, -offset);
-    c.fillStyle = '#006961';
+    c.fillStyle = '#9b0014';
     c.font = 'bold 11px system-ui';
     c.fillText(
       'TESSERA     /     ' + pdf.getPageCount() + ' of ' + total,
@@ -188,7 +137,7 @@ async function addPage(pdf, draft, { canvas, labels }, total) {
       36,
     );
     c.font = 'bold 17px system-ui';
-    c.fillStyle = '#193e42';
+    c.fillStyle = '#302629';
     c.fillText(
       draft.title + (draft.teacherView ? ' · Teacher view' : ''),
       36,
@@ -210,7 +159,7 @@ async function addPage(pdf, draft, { canvas, labels }, total) {
     for (const { text, heading } of lines) {
       y += heading ? 30 : 18;
       c.font = heading ? 'bold 13px system-ui' : body;
-      c.fillStyle = heading ? '#006961' : '#193e42';
+      c.fillStyle = heading ? '#9b0014' : '#302629';
       c.fillText(text, 36, y);
     }
     const image = await pdf.embedJpg(sheet.toDataURL('image/jpeg', 0.94));
@@ -224,17 +173,17 @@ async function addPage(pdf, draft, { canvas, labels }, total) {
 }
 
 async function download(set) {
-  if (exporting || !ready) return;
-  exporting = true;
+  if (deck.exporting || !active.ready) return;
+  deck.exporting = true;
   const status = el('result');
   try {
     el('pdf').disabled = true;
     el('allPdf').disabled = true;
     el('clearSet').disabled = true;
     const entries = set
-      ? [...savedSlides].map((id) => {
-          const stored = drafts.get(id);
-          return id === slide && !personal && !stored?.frozen
+      ? [...deck.savedSlides].map((id) => {
+          const stored = deck.drafts.get(id);
+          return id === active.slide && !session.personal && !stored?.frozen
             ? draftState()
             : stored;
         })
@@ -242,14 +191,19 @@ async function download(set) {
     const pages = structuredClone(
       entries.map(({ history, ...entry }) => entry),
     );
-    const filename = set ? 'Tessera-session.pdf' : slide + '.pdf';
+    const filename = set ? 'Tessera-session.pdf' : active.slide + '.pdf';
     const images = entries.map((entry) => snapshots.get(entry));
-    const active = pages.findIndex(
-      (page) => page.view.slide === slide && !page.frozen && !personal,
+    const activeIndex = pages.findIndex(
+      (page) =>
+        page.view.slide === active.slide && !page.frozen && !session.personal,
     );
     const current =
-      !set || (active >= 0 && item.getFullyLoaded())
-        ? capture(v, pages[set ? active : 0].view, set ? 1600 : Infinity)
+      !set || (activeIndex >= 0 && active.item.getFullyLoaded())
+        ? capture(
+            v,
+            pages[set ? activeIndex : 0].view,
+            set ? config.snapshotPixels : Infinity,
+          )
         : null;
     const pdf = await PDFLib.PDFDocument.create();
     for (const [index, draft] of pages.entries()) {
@@ -261,7 +215,7 @@ async function download(set) {
         ' · ' +
         draft.title;
       const image =
-        current && (!set || index === active)
+        current && (!set || index === activeIndex)
           ? current
           : await savedImage(images[index], draft.view);
       try {
@@ -285,8 +239,8 @@ async function download(set) {
     console.error(error);
     status.textContent = 'Could not export. ' + error.message;
   } finally {
-    exporting = false;
-    el('pdf').disabled = !ready;
+    deck.exporting = false;
+    el('pdf').disabled = !active.ready;
     renderDeck();
   }
 }

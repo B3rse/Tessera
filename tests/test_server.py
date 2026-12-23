@@ -25,16 +25,23 @@ class Classroom(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        root = Path(directory.name).resolve()
+        root = Path(directory.name).resolve() / "public"
         self.enterContext(patch.object(server, "PUBLIC", root))
         self.enterContext(patch.object(server, "ORIGIN", server.LOCAL))
         self.enterContext(patch.object(server, "rooms", {}))
         self.slides = root / "slides"
-        self.slides.mkdir()
+        self.slides.mkdir(parents=True)
         for name in ("a.dzi", "b.dzi", "a.json", "private.svs"):
             (self.slides / name).touch()
         self.client = self.enterContext(TestClient(server.app, base_url=server.LOCAL))
         self.headers = {"Origin": server.LOCAL, "X-Presenter": server.KEY}
+
+    def test_config(self):
+        self.assertEqual(self.client.get("/config.json").json(), server.VIEWER)
+        self.assertEqual(self.client.get("/config.toml").status_code, 404)
+        with patch.dict(server.CONFIG, viewer={"pollMs": 0}):
+            with self.assertRaises(ValueError):
+                server.settings("viewer", "pollMs")
 
     def test_library(self):
         (self.slides / "link.dzi").symlink_to(self.slides / "a.dzi")
@@ -51,23 +58,21 @@ class Classroom(unittest.TestCase):
             )
 
     def test_catalogue(self):
-        with patch.object(server, "PUBLIC", self.slides.parent / "public"):
-            folder = server.PUBLIC / "slides"
-            folder.mkdir(parents=True)
-            for name in ("a", "b"):
-                (folder / f"{name}.dzi").touch()
-            csv = server.PUBLIC.parent / "library.csv"
-            csv.write_text(
-                'id,title,collections,private\na,"Kidney, normal",A | B,hidden\nc,Missing,C,hidden\n',
-                encoding="utf-8-sig",
-            )
-            rows = self.client.get("/library.json?details").json()
-            self.assertEqual([row["id"] for row in rows], ["a", "b"])
-            self.assertEqual(rows[0]["collection"], ["A", "B"])
-            self.assertEqual(rows[0]["title"], "Kidney, normal")
-            self.assertNotIn("private", rows[0])
-            self.assertEqual(self.client.get("/library.csv").status_code, 404)
-
+        csv = server.PUBLIC.parent / "library.csv"
+        example = server.PUBLIC.parent / "library.example.csv"
+        example.write_text("id,title\na,Example\n")
+        self.assertEqual(server.read_catalogue()["a"]["title"], "Example")
+        self.assertEqual(self.client.get("/library.example.csv").status_code, 404)
+        csv.write_text(
+            'id,title,collections,private\na,"Kidney, normal",A | B,hidden\nc,Missing,C,hidden\n',
+            encoding="utf-8-sig",
+        )
+        rows = self.client.get("/library.json?details").json()
+        self.assertEqual([row["id"] for row in rows], ["a", "b"])
+        self.assertEqual(rows[0]["collection"], ["A", "B"])
+        self.assertEqual(rows[0]["title"], "Kidney, normal")
+        self.assertNotIn("private", rows[0])
+        self.assertEqual(self.client.get("/library.csv").status_code, 404)
     def test_read_only(self):
         for method in ("POST", "PUT", "DELETE"):
             r = self.client.request(

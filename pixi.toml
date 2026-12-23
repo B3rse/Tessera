@@ -5,19 +5,35 @@ platforms = ["osx-arm64", "linux-64"]
 
 [dependencies]
 python = "3.12.*"
-pillow = "*"
-libvips = "*"
-openslide = "*"
 starlette = ">=0.49.1"
 uvicorn = ">=0.35"
 pydantic = ">=2.11,<3"
-httpx2 = "*"
 segno = ">=1.6,<2"
 
 [tasks]
+serve = "python -B server.py"
+check-updates = "pixi update --dry-run"
+
+[feature.prepare.dependencies]
+pillow = "*"
+libvips = "*"
+openslide = "*"
+httpx2 = "*"
+
+[feature.prepare.tasks]
 start = "python tools/generate_demo.py --if-empty && python -B server.py"
 demo = "python tools/generate_demo.py"
 test = "python -m unittest discover -s tests"
-check-updates = "pixi update --dry-run"
 atlas = "python tools/download_examples.py"
 atlas-hd = "python tools/download_examples.py --kidney-hd"
+
+[feature.browser.pypi-dependencies]
+playwright = ">=1.50,<2"
+
+[feature.browser.tasks]
+browser-test = "python -m tests.browser"
+
+[environments]
+default = { features = ["prepare"], solve-group = "tessera" }
+production = { features = [], solve-group = "tessera" }
+browser = { features = ["prepare", "browser"], solve-group = "tessera" }

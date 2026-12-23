@@ -1,10 +1,18 @@
+:root {
+  --red: #9b0014;
+  --dark-red: #770010;
+  --tint: #fbe9ec;
+  --line: #ded4d6;
+  --ink: #302629;
+  accent-color: var(--red);
+}
 * {
   box-sizing: border-box;
 }
 body {
   margin: 0;
   font: 15px/1.5 system-ui;
-  color: #193e42;
+  color: var(--ink);
   background: #fcfcfa;
 }
 header,
@@ -16,7 +24,7 @@ footer {
   flex-wrap: wrap;
 }
 header {
-  background: #123b40;
+  background: var(--red);
   color: white;
 }
 strong {
@@ -43,14 +51,14 @@ button {
   font: inherit;
   color: inherit;
   background: white;
-  border: 1px solid #cad6d5;
+  border: 1px solid var(--line);
   border-radius: 8px;
   cursor: pointer;
   padding: 7px 13px;
 }
 button:hover,
 .active {
-  background: #dbf3ee;
+  background: var(--tint);
 }
 #list button {
   display: block;
@@ -61,7 +69,7 @@ button:hover,
 }
 .pin {
   border: 2px solid white;
-  background: #006961;
+  background: var(--red);
   color: white;
   border-radius: 50%;
   width: 32px;
@@ -70,10 +78,10 @@ button:hover,
   box-shadow: 0 1px 6px #0005;
 }
 .pin:hover {
-  background: #143334;
+  background: var(--dark-red);
 }
 small {
-  color: #506568;
+  color: #665d60;
 }
 #status {
   margin-left: auto;
@@ -121,7 +129,7 @@ footer {
   padding: 6px 10px;
 }
 #tools [aria-pressed='true'] {
-  background: #006961;
+  background: var(--red);
   color: white;
 }
 @media (max-width: 720px) {
@@ -132,7 +140,7 @@ footer {
 select,
 textarea {
   font: inherit;
-  border: 1px solid #cad6d5;
+  border: 1px solid var(--line);
   border-radius: 7px;
   padding: 6px;
 }
@@ -144,7 +152,7 @@ aside {
   padding: 14px;
 }
 #pdf {
-  background: #006961;
+  background: var(--red);
   color: white;
 }
 #session:not([hidden]) {
@@ -157,7 +165,7 @@ aside {
   padding: 5px 10px;
 }
 #session small {
-  color: #193e42;
+  color: var(--ink);
 }
 body.following #stage,
 body.following #edits,
@@ -184,7 +192,7 @@ body.following #nav {
 
 #credit {
   font-size: 13px;
-  color: #bde8df;
+  color: #ffe1e6;
 }
 #credit a {
   color: inherit;
@@ -192,13 +200,13 @@ body.following #nav {
 
 #browse,
 nav button {
-  background: #23555a;
+  background: var(--dark-red);
   color: white;
-  border-color: #518184;
+  border-color: #d8838e;
 }
 #browse:hover,
 nav button:enabled:hover {
-  background: #34686d;
+  background: #5e000e;
 }
 nav {
   display: flex;
@@ -226,9 +234,9 @@ button:disabled {
   border: 0;
   border-radius: 16px;
   padding: 22px;
-  color: #193e42;
-  background: #fafcfb;
-  box-shadow: 0 12px 64px #0e292944;
+  color: var(--ink);
+  background: #fdfbfb;
+  box-shadow: 0 12px 64px #2e111544;
 }
 #library[open] {
   display: flex;
@@ -236,7 +244,7 @@ button:disabled {
   gap: 14px;
 }
 #library::backdrop {
-  background: #0b2429a8;
+  background: #230c11a8;
 }
 .library-head,
 #filters,
@@ -259,7 +267,7 @@ button:disabled {
   font: inherit;
   font-size: 16px;
   padding: 12px;
-  border: 1px solid #adbfbe;
+  border: 1px solid #baabad;
   border-radius: 8px;
 }
 #filters select {
@@ -273,7 +281,7 @@ button:disabled {
   font-weight: 600;
 }
 #library [aria-pressed='true'] {
-  background: #006961;
+  background: var(--red);
   color: white;
 }
 #results {
@@ -308,8 +316,8 @@ button:disabled {
   margin: 10px 0 2px;
 }
 .specimen[aria-current='true'] {
-  box-shadow: 0 0 0 2px #00796c;
-  background: #e4f6ef;
+  box-shadow: 0 0 0 2px var(--red);
+  background: var(--tint);
 }
 #results.rows {
   grid-template-columns: minmax(0, 1fr);
@@ -346,7 +354,7 @@ button:disabled {
 .rows .specimen small:last-child {
   text-align: right;
   font-size: 12px;
-  color: #536e71;
+  color: #6a595c;
   font-family: ui-monospace, monospace;
 }
 #pages {
@@ -415,7 +423,7 @@ button:disabled {
 select {
   appearance: none;
   padding: 7px 34px 7px 11px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 6 5 5 5-5' fill='none' stroke='%2323555a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 6 5 5 5-5' fill='none' stroke='%23760012' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-position: right 11px center;
   background-size: 15px;
   background-repeat: no-repeat;
@@ -433,10 +441,10 @@ select {
   border-radius: 18px;
   padding: 24px;
   text-align: center;
-  color: #123b40;
+  color: var(--ink);
 }
 #joinCard::backdrop {
-  background: #0b2429bc;
+  background: #230c11bc;
 }
 #joinCard h2 {
   font-size: 24px;
@@ -455,43 +463,85 @@ select {
   letter-spacing: 0.12em;
 }
 #doneCard {
-  background: #006961;
+  background: var(--red);
   color: white;
 }
 #deck {
-  border-bottom: 1px solid #cad6d5;
+  border-bottom: 1px solid var(--line);
   margin-bottom: 16px;
   padding-bottom: 14px;
 }
-#savedSlides {
-  display: grid;
-  gap: 4px;
-  max-height: 190px;
-  overflow: auto;
-  margin: 8px 0;
+#deck .deckHeading,
+.deckActions,
+#setNav:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
 }
-#savedSlides button {
-  text-align: left;
-  overflow-wrap: anywhere;
-  padding: 6px 10px;
+.deckHeading h2 {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
 }
-#savedSlides [aria-current='true'] {
-  opacity: 1;
-  background: #dbf3ee;
-  border-color: #00796c;
+#setCount {
+  font-size: 12px;
+  border-radius: 12px;
+  padding: 2px 8px;
+  background: var(--tint);
+  color: var(--red);
+  font-variant-numeric: tabular-nums;
 }
-
 #deck button {
   font-size: 14px;
-  padding: 6px 9px;
+  padding: 6px 8px;
+}
+#deck #clearSet {
+  margin-left: auto;
+  background: transparent;
+  color: var(--red);
+  border: 0;
+  font-size: 13px;
+}
+#clearSet:enabled:hover {
+  text-decoration: underline;
+}
+#savedSlides {
+  min-width: 0;
+  flex: 1;
+  font-size: 14px;
+  color: inherit;
+  height: 36px;
+}
+#deck #setNav button {
+  flex: 0 0 32px;
+  height: 36px;
+  font-size: 21px;
+  line-height: 1;
+  color: var(--red);
 }
 #deck p {
-  margin: 6px 0 0;
+  margin: 0;
+  line-height: 1.3;
+}
+.deckActions button {
+  flex: auto;
 }
 #allPdf {
-  background: #006961;
+  background: var(--red);
   color: white;
+  border-color: var(--red);
 }
-#clearSet {
-  border-color: transparent;
+#allPdf:enabled:hover,
+#pdf:enabled:hover,
+#doneCard:hover {
+  background: var(--dark-red);
+}
+:focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: 2px;
+}
+header :focus-visible {
+  outline-color: white;
 }

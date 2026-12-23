@@ -1,100 +1,64 @@
+import { el, v, active, session, deck, config } from './state.js';
+import { setTool } from './drawing.js';
+import { snapshot, showView } from './viewer.js';
+import {
+  renderDeck,
+  clearDrafts,
+  restoreDraft,
+  draftState,
+  storeDraft,
+} from './deck.js';
+import { updateNavigation, restoreFilters } from './library.js';
+
 // Public codes identify rooms. Only the creating tab keeps the write token.
-let sessionCode = '';
-let presenter = null;
-let personal = null;
-let pendingView = null;
 let busy = false,
   last = '',
   sent = 0;
 const followComments = new Map();
 const state = (message) => (el('state').textContent = message);
 
-function snapshot() {
-  const { x, y, width, height } = v.viewport.getBounds(true);
-  return {
-    slide,
-    x,
-    y,
-    width,
-    height,
-    notes,
-    strokes,
-    pins: el('show').checked,
-    ink: el('visible').checked,
-  };
-}
-function display(s) {
-  notes = s.notes;
-  strokes = s.strokes;
-  el('show').checked = s.pins;
-  el('visible').checked = s.ink;
-  lines.style.display = s.ink ? '' : 'none';
-  v.viewport.fitBounds(
-    new OpenSeadragon.Rect(s.x, s.y, s.width, s.height),
-    true,
-  );
-  paint();
-  render();
-}
 function controls() {
-  el('code').textContent = sessionCode;
-  el('present').hidden = !!sessionCode && !presenter;
-  el('present').textContent = presenter ? 'Stop presenting' : 'Present';
-  el('copySession').hidden = !presenter;
-  el('showQR').hidden = !presenter;
+  el('code').textContent = session.sessionCode;
+  el('present').hidden = !!session.sessionCode && !session.presenter;
+  el('present').textContent = session.presenter ? 'Stop presenting' : 'Present';
+  el('copySession').hidden = !session.presenter;
+  el('showQR').hidden = !session.presenter;
   el('deck').hidden = false;
   renderDeck();
-  el('follow').hidden = !!presenter;
-  el('follow').textContent = personal
+  el('follow').hidden = !!session.presenter;
+  el('follow').textContent = session.personal
     ? 'Explore independently'
-    : sessionCode
+    : session.sessionCode
       ? 'Resume following'
       : 'Join session';
-  el('leave').hidden = !sessionCode || !!presenter;
+  el('leave').hidden = !session.sessionCode || !!session.presenter;
   for (const id of ['stage', 'edits', 'nav', 'browse', 'previous', 'next'])
-    el(id).inert = !!personal || !ready;
-  v.setMouseNavEnabled(!personal);
-  document.body.classList.toggle('following', !!personal);
+    el(id).inert = !!session.personal || !active.ready;
+  v.setMouseNavEnabled(!session.personal);
+  document.body.classList.toggle('following', !!session.personal);
 }
 
-function showView(view) {
-  if (view.slide === slide && ready) return display(view);
-  if (personal) {
-    followComments.set(slide, el('comment').value);
-    el('comment').value = followComments.get(view.slide) || '';
+v.addHandler('slide-changing', ({ slide }) => {
+  if (session.personal) {
+    followComments.set(active.slide, el('comment').value);
+    el('comment').value = followComments.get(slide) || '';
   }
-  pendingView = view;
-  ready = false;
   controls();
-  el('pdf').disabled = true;
-  el('credit').hidden = true;
-  atlas = undefined;
-  notes = [];
-  strokes = [];
-  lines.replaceChildren();
-  slide = view.slide;
-  el('title').textContent =
-    catalogue.find((row) => row.id === slide)?.title || slide;
-  el('status').textContent = 'Opening…';
-  updateNavigation();
-  v.open('slides/' + slide + '.dzi');
-}
+});
 
 let initial = true;
-function onSlideReady() {
-  if (pendingView?.width) display(pendingView);
-  pendingView = null;
+v.addHandler('slide-ready', () => {
   controls();
   if (!initial) return;
   initial = false;
   const code = new URLSearchParams(location.search).get('session');
   if (code) join(code);
-}
+});
 
 function pause() {
-  followComments.set(slide, el('comment').value);
-  const saved = personal;
-  personal = null;
+  followComments.set(active.slide, el('comment').value);
+  const saved = session.personal;
+  session.personal = null;
   last = '';
   controls();
   if (saved) {
@@ -105,18 +69,19 @@ function pause() {
 }
 
 function leave(message) {
-  if (personal) pause();
-  sessionCode = last = '';
+  if (session.personal) pause();
+  session.sessionCode = last = '';
   followComments.clear();
-  if (presenter) {
-    const { before, originalUrl, previousDrafts, previousSet } = presenter;
-    presenter = null;
+  if (session.presenter) {
+    const { before, originalUrl, previousDrafts, previousSet } =
+      session.presenter;
+    session.presenter = null;
     el('joinCard').close();
     el('qr').removeAttribute('src');
     el('joinCode').textContent = '';
     clearDrafts();
-    drafts = previousDrafts;
-    savedSlides = previousSet;
+    deck.drafts = previousDrafts;
+    deck.savedSlides = previousSet;
     history.replaceState(null, '', originalUrl);
     restoreFilters();
     restoreDraft(before, before.view.slide);
@@ -137,7 +102,7 @@ function sharedView() {
 }
 
 async function post(data, key, token = '') {
-  const response = await fetch('live/' + (token ? sessionCode : ''), {
+  const response = await fetch('live/' + (token ? session.sessionCode : ''), {
     method: 'POST',
     redirect: 'error',
     signal: AbortSignal.timeout(8000),
@@ -153,41 +118,42 @@ async function post(data, key, token = '') {
 }
 
 el('present').onclick = async () => {
-  if (!ready || busy || personal) return;
+  if (!active.ready || busy || session.personal) return;
   busy = true;
   try {
-    if (presenter) {
-      await post('null', presenter.key, presenter.token);
+    if (session.presenter) {
+      await post('null', session.presenter.key, session.presenter.token);
       leave('Presentation ended');
     } else {
-      const key =
-        location.protocol === 'https:'
-          ? 'gateway'
-          : prompt(
-              'Enter the local presenter key. Only visible annotations are shared.',
-            );
+      const campus = location.protocol === 'https:';
+      const notice =
+        'Students will see visible annotations, including those already on this slide. Comments stay private.';
+      if (campus && !confirm(notice + ' Start presenting?')) return;
+      const key = campus
+        ? 'gateway'
+        : prompt(notice + ' Enter the local presenter key.');
       if (!key) return;
       const data = sharedView();
       const response = await post(data, key);
       const { code, token, qr, link } = await response.json();
-      presenter = {
+      session.presenter = {
         key,
         token,
         link,
         before: structuredClone(draftState()),
         originalUrl: location.href,
-        previousDrafts: drafts,
-        previousSet: savedSlides,
+        previousDrafts: deck.drafts,
+        previousSet: deck.savedSlides,
       };
-      drafts = new Map();
-      savedSlides = new Set();
+      deck.drafts = new Map();
+      deck.savedSlides = new Set();
       el('qr').src = qr;
       el('joinCode').textContent = code;
       el('joinHint').textContent =
         location.hostname === '127.0.0.1'
           ? 'Local preview only. Phones need a university-hosted link. On this Mac, open the link in another tab.'
           : 'Scan with your camera or enter this code in Join session.';
-      sessionCode = code;
+      session.sessionCode = code;
       last = data;
       sent = Date.now();
       controls();
@@ -195,7 +161,7 @@ el('present').onclick = async () => {
       el('joinCard').showModal();
     }
   } catch (error) {
-    if (presenter && error.message === '404') leave('Session expired');
+    if (session.presenter && error.message === '404') leave('Session expired');
     else
       state('Could not update presentation. Check permissions or connection.');
   } finally {
@@ -206,7 +172,7 @@ el('present').onclick = async () => {
 el('showQR').onclick = () => el('joinCard').showModal();
 el('doneCard').onclick = () => el('joinCard').close();
 el('copyCard').onclick = el('copySession').onclick = async () => {
-  const link = presenter.link;
+  const link = session.presenter.link;
   try {
     await navigator.clipboard.writeText(link);
     state('Join link copied');
@@ -232,12 +198,15 @@ async function join(input) {
   busy = true;
   try {
     const view = await read(code);
-    sessionCode = code;
-    if (adding) el('add').click();
+    session.sessionCode = code;
+    if (active.adding) el('add').click();
     setTool('pan');
-    if (savedSlides.has(slide) && !drafts.get(slide)?.frozen)
+    if (
+      deck.savedSlides.has(active.slide) &&
+      !deck.drafts.get(active.slide)?.frozen
+    )
       storeDraft(draftState());
-    personal = snapshot();
+    session.personal = snapshot();
     controls();
     showView(view);
     last = JSON.stringify(view);
@@ -251,38 +220,40 @@ async function join(input) {
 }
 
 el('follow').onclick = () => {
-  if (!ready) return;
-  if (personal) return pause();
+  if (!active.ready) return;
+  if (session.personal) return pause();
   if (!busy) {
-    const code = sessionCode || prompt('Enter the teacher’s session code');
+    const code =
+      session.sessionCode || prompt('Enter the teacher’s session code');
     if (code) join(code);
   }
 };
 el('leave').onclick = () => leave('Session left');
 
 setInterval(async () => {
-  if (busy || !ready || (!personal && !presenter)) return;
+  if (busy || !active.ready || (!session.personal && !session.presenter))
+    return;
   busy = true;
-  const code = sessionCode;
+  const code = session.sessionCode;
   try {
-    if (personal) {
+    if (session.personal) {
       const view = await read(code);
-      if (!personal || sessionCode !== code) return;
+      if (!session.personal || session.sessionCode !== code) return;
       const data = JSON.stringify(view);
       if (last !== data) showView(view);
       last = data;
       state('Following teacher');
     } else {
       const data = sharedView();
-      if (last !== data || Date.now() - sent > 5000) {
-        await post(data, presenter.key, presenter.token);
+      if (last !== data || Date.now() - sent > config.heartbeatMs) {
+        await post(data, session.presenter.key, session.presenter.token);
         last = data;
         sent = Date.now();
         state('Presenting');
       }
     }
   } catch (error) {
-    if (sessionCode !== code) return;
+    if (session.sessionCode !== code) return;
     if (error.message === '404') leave('Session ended');
     else if (['413', '422'].includes(error.message))
       state('Too many annotations to share');
@@ -290,4 +261,4 @@ setInterval(async () => {
   } finally {
     busy = false;
   }
-}, 650);
+}, config.pollMs);

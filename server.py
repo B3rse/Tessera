@@ -6,6 +6,7 @@ import os
 import re
 import secrets
 import sys
+import tomllib
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import urlsplit
@@ -24,6 +25,9 @@ ASSETS = {
     "index.html",
     "style.css",
     "viewer.js",
+    "app.js",
+    "capture.js",
+    "state.js",
     "library.js",
     "session.js",
     "deck.js",
@@ -41,8 +45,25 @@ ORIGIN = os.getenv("TESSERA_ORIGIN", LOCAL).rstrip("/")
 if ORIGIN != LOCAL and not re.fullmatch(r"https://[A-Za-z0-9.-]+(:[0-9]+)?", ORIGIN):
     raise ValueError("TESSERA_ORIGIN must be the external HTTPS origin")
 KEY = os.getenv("PRESENTER_KEY") or secrets.token_urlsafe(24)
-MAX_BYTES = 2_000_000
-SESSION_SECONDS = 90
+
+
+def settings(section, keys):
+    values = CONFIG[section]
+    if set(values) != set(keys.split()):
+        raise ValueError(f"Expected these settings in [{section}]: {keys}")
+    for key, value in values.items():
+        if type(value) is not int or value <= 0:
+            raise ValueError(f"{section}.{key} must be a positive integer")
+    return values
+
+
+CONFIG = tomllib.loads((PUBLIC.parent / "config.toml").read_text(encoding="utf-8"))
+SERVER = settings("server", "max_sessions session_seconds max_view_bytes")
+VIEWER = settings("viewer", "pollMs heartbeatMs snapshotMiB snapshotPixels pageSize")
+SESSION_SECONDS = SERVER["session_seconds"]
+MAX_BYTES = SERVER["max_view_bytes"]
+if VIEWER["pollMs"] + VIEWER["heartbeatMs"] >= SESSION_SECONDS * 1000:
+    raise ValueError("Session expiry must exceed heartbeatMs plus pollMs")
 rooms = {}
 
 
@@ -99,6 +120,8 @@ def read_catalogue():
     """Only expose public teaching fields for the published slide IDs."""
     metadata = {}
     catalogue = PUBLIC.parent / "library.csv"
+    if not catalogue.exists() and not catalogue.is_symlink():
+        catalogue = PUBLIC.parent / "library.example.csv"
     if catalogue.is_file() and not catalogue.is_symlink():
         with catalogue.open(encoding="utf-8-sig", newline="") as file:
             for row in csv.DictReader(file):
@@ -186,7 +209,7 @@ async def live(request):
     if creating:
         if data == b"null":
             raise HTTPException(422)
-        if len(rooms) >= 32:
+        if len(rooms) >= SERVER["max_sessions"]:
             raise HTTPException(503)
         while code is None or code in rooms:
             code = "".join(
@@ -220,6 +243,7 @@ async def live(request):
 
 app = Starlette(
     routes=[
+        Route("/config.json", lambda request: JSONResponse(VIEWER)),
         Route("/library.json", library),
         Route("/live/", live, methods=["POST"]),
         Route("/live/{code}", live, methods=["GET", "POST"]),

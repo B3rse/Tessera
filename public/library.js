@@ -1,7 +1,9 @@
+import { el, config, active, session, v } from './state.js';
+
 // The URL carries the selected slide and collection. Other filters stay in the fragment.
 const library = el('library');
 const filters = ['collection', 'organ', 'stain', 'category'];
-const pageSize = 24;
+const pageSize = config.pageSize;
 let catalogue = [],
   matches = [],
   page = 0;
@@ -42,7 +44,7 @@ function renderResults() {
   for (const row of matches.slice(start, start + pageSize)) {
     const card = document.createElement('button');
     card.className = 'specimen';
-    card.setAttribute('aria-current', row.id === slide);
+    card.setAttribute('aria-current', row.id === active.slide);
     const image = new Image();
     image.alt = '';
     image.loading = 'lazy';
@@ -67,7 +69,7 @@ function renderResults() {
 }
 
 function choose(row) {
-  if (personal || (!ready && item)) return;
+  if (session.personal || (!active.ready && active.item)) return;
   const url = new URL(location.pathname, location.origin);
   url.searchParams.set('slide', row.id);
   if (el('collection').value)
@@ -80,12 +82,12 @@ function choose(row) {
   url.hash = options.toString();
   history.replaceState(null, '', url);
   library.close();
-  if (row.id === slide) updateNavigation();
-  else changeSlide(row.id);
+  if (row.id === active.slide) updateNavigation();
+  else v.raiseEvent('slide-selected', { id: row.id });
 }
 
 function updateNavigation() {
-  const index = matches.findIndex((row) => row.id === slide);
+  const index = matches.findIndex((row) => row.id === active.slide);
   el('position').textContent =
     index < 0 ? '—' : index + 1 + ' / ' + matches.length;
   el('previous').disabled = index <= 0;
@@ -146,13 +148,15 @@ async function openLibrary() {
   }
   const valid = restoreFilters();
   if (
-    !slide ||
-    (slide === 'demo' && !catalogue.some((row) => row.id === slide))
+    !active.slide ||
+    (active.slide === 'demo' &&
+      !catalogue.some((row) => row.id === active.slide))
   ) {
-    slide = (matches.find((row) => row.id === 'Normal-kidney') || matches[0])
-      ?.id;
+    active.slide = (
+      matches.find((row) => row.id === 'Normal-kidney') || matches[0]
+    )?.id;
   }
-  const row = matches.find((row) => row.id === slide);
+  const row = matches.find((row) => row.id === active.slide);
   if (!valid || !row) {
     el('status').textContent = !valid
       ? 'Collection unavailable'
@@ -160,19 +164,20 @@ async function openLibrary() {
     el('browse').click();
     return;
   }
-  el('title').textContent = slide === 'demo' ? 'Synthetic sample' : row.title;
+  el('title').textContent =
+    active.slide === 'demo' ? 'Synthetic sample' : row.title;
 
   el('session').hidden = false;
   updateNavigation();
-  v.open('slides/' + slide + '.dzi');
+  v.open('slides/' + active.slide + '.dzi');
 }
 
 el('browse').onclick = () => {
-  if (personal) return;
+  if (session.personal) return;
   if (!library.open) library.showModal();
   page = Math.max(
     0,
-    Math.floor(matches.findIndex((r) => r.id === slide) / pageSize),
+    Math.floor(matches.findIndex((r) => r.id === active.slide) / pageSize),
   );
   renderResults();
   el('results')
@@ -217,8 +222,12 @@ document.addEventListener('keydown', (event) => {
     el('browse').click();
   }
 });
-window.addEventListener('DOMContentLoaded', () => {
-  openLibrary().catch(() => {
-    el('status').textContent = 'Cannot load slide library';
-  });
-});
+
+export {
+  catalogue,
+  matches,
+  choose,
+  updateNavigation,
+  restoreFilters,
+  openLibrary,
+};

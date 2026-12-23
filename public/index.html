@@ -102,11 +102,19 @@
       </div>
       <aside>
         <section id="deck" hidden>
-          <h2>Session slides</h2>
-          <button id="saveSlide">Save current slide</button>
-          <div id="savedSlides"></div>
-          <button id="allPdf" disabled>Download set PDF</button>
-          <button id="clearSet" disabled>Clear set</button>
+          <div class="deckHeading">
+            <h2>Session slides <span id="setCount">0</span></h2>
+            <button id="clearSet" disabled>Clear set</button>
+          </div>
+          <div id="setNav" hidden>
+            <button id="prevSaved" aria-label="Previous saved slide">‹</button>
+            <select id="savedSlides" aria-label="Go to saved slide"></select>
+            <button id="nextSaved" aria-label="Next saved slide">›</button>
+          </div>
+          <div class="deckActions">
+            <button id="saveSlide">Save slide</button>
+            <button id="allPdf" disabled>Download set PDF</button>
+          </div>
           <p><small id="deckHint"></small></p>
         </section>
         <label for="comment"><b>My private comments</b></label>
@@ -166,12 +174,7 @@
       </div>
     </footer>
     <script src="vendor/osd.js"></script>
-    <script src="viewer.js"></script>
     <script src="vendor/pdf-lib.js"></script>
-    <script src="library.js"></script>
-    <script src="deck.js"></script>
-    <script src="session.js"></script>
-    <script src="drawing.js"></script>
-    <script src="export.js"></script>
+    <script type="module" src="app.js"></script>
   </body>
 </html>
