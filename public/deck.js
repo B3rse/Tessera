@@ -4,6 +4,19 @@ import { snapshot, showView } from './viewer.js';
 import { historyStack, setTool, lines } from './drawing.js';
 import { capture } from './capture.js';
 
+window.addEventListener('beforeunload', (event) => {
+  if (
+    session.presenter ||
+    deck.savedSlides.size ||
+    el('comment').value ||
+    active.pinsChanged ||
+    historyStack.length
+  ) {
+    event.preventDefault();
+    event.returnValue = true;
+  }
+});
+
 function renderDeck() {
   const list = el('savedSlides');
   const ids = [...deck.savedSlides];
@@ -114,7 +127,6 @@ v.addHandler('slide-selected', ({ id }) => {
 });
 
 function restoreDraft(draft, id) {
-  if (active.adding) el('add').click();
   setTool('pan');
   historyStack.length = 0;
   if (draft) historyStack.push(...draft.history);
@@ -127,7 +139,6 @@ function restoreDraft(draft, id) {
 
 // Cache only the exported field, never an entire pyramid. The keys are
 // individual draft objects so a presenter and a private set can share a tab.
-const snapshotLimit = config.snapshotMiB * 1024 * 1024;
 const snapshots = new Map();
 
 function storeDraft(draft) {
@@ -172,7 +183,7 @@ function storeDraft(draft) {
     let total = 0;
     for (const image of snapshots.values()) total += image.size;
     for (const [old, image] of snapshots) {
-      if (total <= snapshotLimit) break;
+      if (total <= config.snapshotMiB * 1024 * 1024) break;
       total -= image.size;
       snapshots.delete(old);
     }

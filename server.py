@@ -7,6 +7,7 @@ import re
 import secrets
 import sys
 import tomllib
+from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import urlsplit
@@ -99,19 +100,25 @@ def published(path):
     return file.resolve() == file and file.is_file()
 
 
+@lru_cache(maxsize=1)
+def slide_names(folder, modified_ns):
+    """Match exact IDs even on case-insensitive disks. Refresh on directory changes."""
+    return frozenset(p.stem for p in folder.glob("*.dzi") if re.fullmatch(NAME, p.stem))
+
+
+def slide_ids():
+    folder = PUBLIC / "slides"
+    if folder.is_symlink() or not folder.is_dir():
+        return frozenset()
+    return slide_names(folder, folder.stat().st_mtime_ns)
+
+
 def has_slide(name):
-    return re.fullmatch(NAME, name) and published(f"slides/{name}.dzi")
+    return name in slide_ids() and published(f"slides/{name}.dzi")
 
 
 def library(request):
-    folder = PUBLIC / "slides"
-    ids = (
-        []
-        if folder.is_symlink()
-        else sorted(p.stem for p in folder.glob("*.dzi") if has_slide(p.stem))
-    )
-    if "details" not in request.query_params:
-        return JSONResponse(ids)
+    ids = sorted(name for name in slide_ids() if published(f"slides/{name}.dzi"))
     metadata = read_catalogue()
     return JSONResponse([{"id": name, **metadata.get(name, {})} for name in ids])
 
@@ -254,7 +261,7 @@ app = Starlette(
 
 async def protect(request, call_next):
     if request.headers.get("host") != urlsplit(ORIGIN).netloc:
-        return Response(status_code=400)
+        return Response(f"Open {ORIGIN}/", status_code=400, media_type="text/plain")
     response = await call_next(request)
     response.headers.update(
         {

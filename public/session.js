@@ -57,6 +57,7 @@ v.addHandler('slide-failed', () => {
 
 v.addHandler('slide-ready', controls);
 v.addOnceHandler('slide-ready', () => {
+  setInterval(sync, config.pollMs);
   el('session').hidden = false;
   const code = new URLSearchParams(location.search).get('session');
   if (code) join(code);
@@ -111,6 +112,7 @@ function sharedView() {
 async function post(data, key, token = '') {
   const response = await fetch('live/' + (token ? session.sessionCode : ''), {
     method: 'POST',
+    keepalive: data === 'null',
     redirect: 'error',
     signal: AbortSignal.timeout(8000),
     headers: {
@@ -124,57 +126,79 @@ async function post(data, key, token = '') {
   return response;
 }
 
-el('present').onclick = async () => {
+window.addEventListener('pagehide', (event) => {
+  if (!session.presenter) return;
+  // A dropped request is covered by the server's room expiry timer.
+  post('null', session.presenter.key, session.presenter.token).catch(() => {});
+  if (event.persisted) leave('Presentation ended');
+});
+
+async function startPresentation() {
+  const campus = location.protocol === 'https:';
+  const notice =
+    'Students will see visible annotations, including those already on this slide. Comments stay private.';
+  if (campus && !confirm(notice + ' Start presenting?')) return;
+  const key = campus
+    ? 'gateway'
+    : prompt(notice + ' Enter the local presenter key.');
+  if (!key) return;
+  const data = sharedView();
+  const response = await post(data, key);
+  const { code, token, qr, link } = await response.json();
+  session.presenter = {
+    key,
+    token,
+    link,
+    before: structuredClone(draftState()),
+    originalUrl: location.href,
+    previousDrafts: deck.drafts,
+    previousSet: deck.savedSlides,
+  };
+  deck.drafts = new Map();
+  deck.savedSlides = new Set();
+  el('qr').src = qr;
+  el('joinCode').textContent = code;
+  el('joinHint').textContent =
+    location.hostname === '127.0.0.1'
+      ? 'Local preview only. Phones need a university-hosted link. On this Mac, open the link in another tab.'
+      : 'Scan with your camera or enter this code in Join session.';
+  session.sessionCode = code;
+  last = data;
+  sent = Date.now();
+  controls();
+  state('Presenting');
+  el('joinCard').showModal();
+}
+
+async function stopPresentation() {
+  const { key, token } = session.presenter;
+  await post('null', key, token);
+  leave('Presentation ended');
+}
+
+let stopRequested = false;
+async function togglePresentation() {
+  if (busy && session.presenter) {
+    stopRequested = true;
+    state('Stopping presentation…');
+    return;
+  }
   if (busy || session.personal || (!active.ready && !session.presenter)) return;
   busy = true;
+  el('present').disabled = true;
   try {
-    if (session.presenter) {
-      await post('null', session.presenter.key, session.presenter.token);
-      leave('Presentation ended');
-    } else {
-      const campus = location.protocol === 'https:';
-      const notice =
-        'Students will see visible annotations, including those already on this slide. Comments stay private.';
-      if (campus && !confirm(notice + ' Start presenting?')) return;
-      const key = campus
-        ? 'gateway'
-        : prompt(notice + ' Enter the local presenter key.');
-      if (!key) return;
-      const data = sharedView();
-      const response = await post(data, key);
-      const { code, token, qr, link } = await response.json();
-      session.presenter = {
-        key,
-        token,
-        link,
-        before: structuredClone(draftState()),
-        originalUrl: location.href,
-        previousDrafts: deck.drafts,
-        previousSet: deck.savedSlides,
-      };
-      deck.drafts = new Map();
-      deck.savedSlides = new Set();
-      el('qr').src = qr;
-      el('joinCode').textContent = code;
-      el('joinHint').textContent =
-        location.hostname === '127.0.0.1'
-          ? 'Local preview only. Phones need a university-hosted link. On this Mac, open the link in another tab.'
-          : 'Scan with your camera or enter this code in Join session.';
-      session.sessionCode = code;
-      last = data;
-      sent = Date.now();
-      controls();
-      state('Presenting');
-      el('joinCard').showModal();
-    }
+    if (session.presenter) await stopPresentation();
+    else await startPresentation();
   } catch (error) {
     if (session.presenter && error.message === '404') leave('Session expired');
     else
       state('Could not update presentation. Check permissions or connection.');
   } finally {
     busy = false;
+    el('present').disabled = false;
   }
-};
+}
+el('present').onclick = togglePresentation;
 
 el('showQR').onclick = () => el('joinCard').showModal();
 el('doneCard').onclick = () => el('joinCard').close();
@@ -206,7 +230,6 @@ async function join(input) {
   try {
     const view = await read(code);
     session.sessionCode = code;
-    if (active.adding) el('add').click();
     setTool('pan');
     if (
       deck.savedSlides.has(active.slide) &&
@@ -237,7 +260,7 @@ el('follow').onclick = () => {
 };
 el('leave').onclick = () => leave('Session left');
 
-setInterval(async () => {
+async function sync() {
   if (busy || !active.ready || (!session.personal && !session.presenter))
     return;
   busy = true;
@@ -267,5 +290,9 @@ setInterval(async () => {
     else state('Connection interrupted · retrying');
   } finally {
     busy = false;
+    if (stopRequested) {
+      stopRequested = false;
+      if (session.presenter) togglePresentation();
+    }
   }
-}, config.pollMs);
+}

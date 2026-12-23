@@ -1,4 +1,5 @@
 id,title,organism,organ,stain,category,collections
+demo,Synthetic sample,,,,,
 Normal-anal-skin,Normal anal skin,Human,Anal skin,H&E,Normal,Human Protein Atlas
 Normal-colon,Normal colon,Human,Colon,H&E,Normal,Human Protein Atlas
 Normal-kidney,Normal kidney,Human,Kidney,H&E,Normal,Human Protein Atlas

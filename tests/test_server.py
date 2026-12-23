@@ -1,4 +1,5 @@
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -43,9 +44,29 @@ class Classroom(unittest.TestCase):
             with self.assertRaises(ValueError):
                 server.settings("viewer", "pollMs")
 
+    def test_wrong_host(self):
+        response = self.client.get("/", headers={"host": "localhost:8770"})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.text, f"Open {server.LOCAL}/")
+
+    def test_tiles(self):
+        level = self.slides / "a_files" / "0"
+        level.mkdir(parents=True)
+        for name in ("0_0.jpg", "0_0.svg"):
+            (level / name).write_bytes(b"tile")
+        response = self.client.get("/slides/a_files/0/0_0.jpg")
+        self.assertEqual(response.content, b"tile")
+        self.assertIn("no-store", response.headers["cache-control"])
+        # Encode dot segments so the HTTP client sends them to the application.
+        for path in ("a_files/%2e%2e/a.dzi", "a_files/0/0_0.svg", "A.dzi"):
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get("/slides/" + path).status_code, 404)
+
     def test_library(self):
         (self.slides / "link.dzi").symlink_to(self.slides / "a.dzi")
-        self.assertEqual(self.client.get("/library.json").json(), ["a", "b"])
+        self.assertEqual(
+            self.client.get("/library.json").json(), [{"id": "a"}, {"id": "b"}]
+        )
         for name in ("private.svs", "link.dzi", ""):
             self.assertEqual(self.client.get("/slides/" + name).status_code, 404)
         for name in ("a.dzi", "a.json"):
@@ -67,7 +88,7 @@ class Classroom(unittest.TestCase):
             'id,title,collections,private\na,"Kidney, normal",A | B,hidden\nc,Missing,C,hidden\n',
             encoding="utf-8-sig",
         )
-        rows = self.client.get("/library.json?details").json()
+        rows = self.client.get("/library.json").json()
         self.assertEqual([row["id"] for row in rows], ["a", "b"])
         self.assertEqual(rows[0]["collection"], ["A", "B"])
         self.assertEqual(rows[0]["title"], "Kidney, normal")
@@ -116,8 +137,6 @@ class Classroom(unittest.TestCase):
         self.assertEqual(self.client.get(b).json(), VIEW)
 
     def test_expiry(self):
-        import time
-
         with patch.object(server, "SESSION_SECONDS", 0.1):
             code = self.client.post("/live/", json=VIEW, headers=self.headers).json()[
                 "code"

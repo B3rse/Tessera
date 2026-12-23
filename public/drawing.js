@@ -5,6 +5,7 @@ const ink = el('ink'),
 let tool = 'pan',
   current = null;
 const historyStack = [];
+const defaultHint = el('hint').textContent;
 
 // Store image pixels. Only the group transform changes during navigation.
 function align() {
@@ -38,22 +39,26 @@ function paint() {
 }
 function setTool(name) {
   tool = name;
-  if (tool !== 'pan') {
-    if (active.adding) el('add').click();
-    tool = name;
+  const editing = tool === 'draw' || tool === 'erase';
+  if (editing) {
     el('visible').checked = true;
     lines.style.display = '';
   }
-  ink.classList.toggle('edit', tool !== 'pan');
+  ink.classList.toggle('edit', editing);
+  el('add').textContent = tool === 'pin' ? 'Cancel' : 'Add pin';
+  el('hint').textContent =
+    tool === 'pin' ? 'Click a location on the slide.' : defaultHint;
   for (const id of ['pan', 'draw', 'erase'])
     el(id).setAttribute('aria-pressed', id === tool);
   el('guide').textContent = {
+    pin: 'Click the slide to place a pin.',
     pan: 'Scroll to zoom · Drag to move',
     draw: 'Drag to draw. Select Pan to navigate.',
     erase: 'Click a blue stroke to remove it.',
   }[tool];
 }
 for (const id of ['pan', 'draw', 'erase']) el(id).onclick = () => setTool(id);
+el('add').onclick = () => setTool(tool === 'pin' ? 'pan' : 'pin');
 el('visible').onchange = () => {
   setTool('pan');
   lines.style.display = el('visible').checked ? '' : 'none';
@@ -114,4 +119,4 @@ ink.onlostpointercapture = (e) => {
   }
 };
 
-export { paint, setTool, historyStack, lines };
+export { tool, paint, setTool, historyStack, lines };

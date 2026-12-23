@@ -1,5 +1,19 @@
-const config = {};
 const el = (id) => document.getElementById(id);
+
+async function loadConfig() {
+  try {
+    const response = await fetch('config.json');
+    if (!response.ok) throw Error();
+    return Object.freeze(await response.json());
+  } catch {
+    el('status').textContent = 'Cannot load configuration. Reload to retry.';
+    el('browse').disabled = true;
+    return null;
+  }
+}
+const config = await loadConfig();
+
+// Viewer lifecycle events: slide-selected, slide-changing, slide-ready, slide-failed.
 const v = OpenSeadragon({
   id: 'view',
   drawer: 'canvas',
@@ -18,7 +32,6 @@ const active = {
   item: null,
   notes: [],
   strokes: [],
-  adding: false,
   pending: null,
   get ready() {
     return !!this.item && !this.pending;

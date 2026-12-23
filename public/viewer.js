@@ -1,6 +1,19 @@
 import { v, el, active } from './state.js';
-import { paint, setTool, lines } from './drawing.js';
+import { tool, paint, setTool, lines } from './drawing.js';
 import { slideTitle, updateNavigation } from './library.js';
+
+async function loadNotes(slide) {
+  const res = await fetch('slides/' + slide + '.json', { cache: 'no-store' });
+  if (res.status === 404) return { pins: [], strokes: [] };
+  if (!res.ok) throw Error('Cannot load notes');
+  const data = await res.json();
+  const file = Array.isArray(data) ? { pins: data } : data;
+  return {
+    pins: Array.isArray(file?.pins) ? file.pins : [],
+    strokes: Array.isArray(file?.strokes) ? file.strokes : [],
+    atlas: file?.atlas,
+  };
+}
 
 v.addHandler('open-failed', () => {
   active.pending = null;
@@ -9,32 +22,32 @@ v.addHandler('open-failed', () => {
   v.raiseEvent('slide-failed');
 });
 v.addHandler('open', async () => {
-  active.item = v.world.getItemAt(0);
-  const size = active.item.getContentSize();
+  const item = v.world.getItemAt(0);
+  active.item = item;
+  const size = item.getContentSize();
   el('status').textContent = size.x + ' × ' + size.y + ' px';
   try {
-    const res = await fetch('slides/' + active.slide + '.json', {
-      cache: 'no-store',
-    });
-    if (res.status !== 404) active.notes = await res.json();
-    if (!Array.isArray(active.notes)) {
-      if (
-        typeof active.notes.atlas === 'string' &&
-        /^[a-z+]+$/.test(active.notes.atlas)
-      ) {
-        active.atlas = active.notes.atlas;
-        el('source').href =
-          'https://www.proteinatlas.org/learn/dictionary/normal/' +
-          active.atlas;
-        el('credit').hidden = false;
-        el('status').textContent += ' · Reduced resolution';
-      }
-      active.strokes = active.notes.strokes;
-      active.notes = active.notes.pins;
+    const { pins, strokes, atlas } = await loadNotes(active.slide);
+    // Ignore a response if another slide opened while we waited.
+    if (item !== active.item) return;
+    active.notes = pins;
+    active.strokes = strokes;
+    if (typeof atlas === 'string' && /^[a-z+]+$/.test(atlas)) {
+      active.atlas = atlas;
+      el('source').href =
+        'https://www.proteinatlas.org/learn/dictionary/normal/' + atlas;
+      el('credit').hidden = false;
+      el('status').textContent += ' · Reduced resolution';
     }
     paint();
     render();
   } catch {
+    if (item !== active.item) return;
+    // Keep the slide usable even when annotations cannot be read or drawn.
+    active.notes = [];
+    active.strokes = [];
+    paint();
+    render();
     el('hint').textContent = 'Could not read notes file.';
   }
   el('pdf').disabled = false;
@@ -69,7 +82,7 @@ function render() {
       pin.textContent = i + 1;
       pin.title = text;
       pin.onpointerdown = (e) => e.stopPropagation();
-      pin.onclick = () => row.click();
+      pin.onclick = row.onclick;
       v.addOverlay({
         element: pin,
         location: point,
@@ -82,16 +95,8 @@ el('show').onchange = render;
 el('plus').onclick = () => v.viewport.zoomBy(1.6);
 el('minus').onclick = () => v.viewport.zoomBy(1 / 1.6);
 el('fit').onclick = () => v.viewport.goHome();
-el('add').onclick = () => {
-  setTool('pan');
-  active.adding = !active.adding;
-  el('add').textContent = active.adding ? 'Cancel' : 'Add pin';
-  el('hint').textContent = active.adding
-    ? 'Click a location on the slide.'
-    : 'Export before reloading to keep edits.';
-};
 v.addHandler('canvas-click', (e) => {
-  if (!active.adding || !active.item || !e.quick) return;
+  if (tool !== 'pin' || !active.ready || !e.quick) return;
   e.preventDefaultAction = true;
   const p = active.item.viewportToImageCoordinates(
     v.viewport.pointFromPixel(e.position, true),
@@ -99,7 +104,7 @@ v.addHandler('canvas-click', (e) => {
   const size = active.item.getContentSize();
   if (p.x < 0 || p.y < 0 || p.x >= size.x || p.y >= size.y) return;
   const text = prompt('Teaching note')?.trim();
-  el('add').click();
+  setTool('pan');
   if (text) {
     active.pinsChanged = true;
     active.notes.push({ x: Math.floor(p.x), y: Math.floor(p.y), text });

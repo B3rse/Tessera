@@ -13,8 +13,9 @@ from PIL import Image
 
 # Normal tissue dictionary, CC BY 4.0. Use original tiles through the requested level.
 BASE = "https://images.proteinatlas.org/dictionary_images/"
-SLIDES = Path("public/slides")
-CACHE = Path(".pixi/atlas")
+ROOT = Path(__file__).resolve().parents[1]
+SLIDES = ROOT / "public/slides"
+CACHE = ROOT / ".pixi/atlas"
 SOURCES = {
     "Normal-colon": ("colon", "fileup5e9f0102597ae655481068"),
     "Normal-kidney": ("kidney", "fileup5f9fe9fbd8ca4499343163"),
@@ -88,6 +89,44 @@ def install(name, tissue, source, client, pool, max_level=12):
     ET.ElementTree(image).write(descriptor, encoding="utf-8", xml_declaration=True)
 
 
+def retire_demo(slides, backup, reference=Path(__file__).with_name("demo.json")):
+    """Move a complete, unedited sample into a new backup directory."""
+    descriptor = slides / "demo.dzi"
+    notes = slides / "demo.json"
+    tiles = slides / "demo_files"
+    if not (descriptor.is_file() and notes.is_file() and tiles.is_dir()):
+        return
+
+    try:
+        if 'Width="8192" Height="6144"' not in descriptor.read_text(encoding="utf-8"):
+            return
+        expected = json.loads(reference.read_text(encoding="utf-8"))
+        actual = json.loads(notes.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return  # Unreadable notes cannot establish that the sample is unedited.
+
+    if isinstance(actual, list):  # Legacy demos stored just the pins.
+        actual = {"pins": actual, "strokes": []}
+    if not isinstance(expected, dict) or not expected.get("pins") or actual != expected:
+        return
+
+    try:
+        backup.mkdir()
+    except FileExistsError:
+        return  # Never mix two backups, even if the old one is incomplete.
+
+    moved = []
+    try:
+        for src in (descriptor, notes, tiles):
+            src.rename(backup / src.name)
+            moved.append(src)
+    except OSError:
+        for src in reversed(moved):
+            (backup / src.name).rename(src)
+        backup.rmdir()
+        raise
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -111,18 +150,4 @@ if __name__ == "__main__":
             for name, (tissue, source) in SOURCES.items():
                 install(name, tissue, source, client, pool)
 
-    # Keep any edited demo notes intact. Only retire our own sample.
-    demo = SLIDES / "demo.dzi"
-    if (
-        demo.is_file()
-        and 'Width="8192" Height="6144"' in demo.read_text()
-        and (SLIDES / "demo.json").is_file()
-        and (SLIDES / "demo.json").read_bytes()
-        == Path(__file__).with_name("demo.json").read_bytes()
-    ):
-        backup = CACHE / "synthetic"
-        backup.mkdir(exist_ok=True)
-        for filename in ("demo.dzi", "demo.json", "demo_files"):
-            src = SLIDES / filename
-            if src.exists() and not (backup / filename).exists():
-                src.rename(backup / filename)
+    retire_demo(SLIDES, CACHE / "synthetic")

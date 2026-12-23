@@ -195,14 +195,7 @@ class BrowserTests(unittest.TestCase):
         expect(page.locator("#organism")).to_have_value("Mouse")
         expect(page.locator("#rows")).to_have_attribute("aria-pressed", "true")
 
-    def test_library_drawing_and_pdf(self):
-        page = self.open_viewer()
-        page.click("#browse")
-        page.click("#rows")
-        page.fill("#query", "liver")
-        expect(page.locator(".specimen")).to_have_count(1)
-        page.fill("#query", "")
-        page.locator(".specimen").first.click()
+    def draw_line(self, page):
         page.click("#draw")
         box = page.locator("#ink").bounding_box()
         x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
@@ -211,6 +204,58 @@ class BrowserTests(unittest.TestCase):
         page.mouse.move(x + 60, y + 40, steps=5)
         page.mouse.up()
         expect(page.locator("#undo")).to_be_enabled()
+
+    def test_bad_notes_do_not_block_navigation(self):
+        page = self.new_page()
+        page.route("**/Kidney.json", lambda route: route.fulfill(json={"pins": [None]}))
+        page.goto(server.ORIGIN)
+        expect(page.locator("#pdf")).to_be_enabled()
+        expect(page.locator("#hint")).to_contain_text("Could not read notes")
+        page.click("#next")
+        expect(page.locator("#title")).to_have_text("Liver")
+
+    def test_partial_notes_and_pin_tool(self):
+        page = self.new_page()
+        pin = {"x": 20, "y": 30, "text": "Test pin"}
+        page.route("**/Kidney.json", lambda route: route.fulfill(json={"pins": [pin]}))
+        page.route(
+            "**/Liver.json",
+            lambda route: route.fulfill(json={"strokes": [[[1, 2], [3, 4]]]}),
+        )
+        page.goto(server.ORIGIN)
+        expect(page.locator("#list")).to_contain_text("Test pin")
+        page.click("#add")
+        self.draw_line(page)
+        expect(page.locator("#add")).to_have_text("Add pin")
+        page.click("#add")
+        page.once("dialog", lambda dialog: dialog.accept("New pin"))
+        page.locator("#view").click(position={"x": 500, "y": 300}, force=True)
+        expect(page.locator("#list")).to_contain_text("New pin")
+        page.click("#next")
+        expect(page.locator("#pdf")).to_be_enabled()
+        expect(page.locator("#list")).to_be_empty()
+        expect(page.locator("#lines > *")).to_have_count(1)
+
+    def test_unload_warning(self):
+        page = self.open_viewer()
+        check = "() => !dispatchEvent(new Event('beforeunload', {cancelable: true}))"
+        self.assertFalse(page.evaluate(check))
+        page.fill("#comment", "Private")
+        self.assertTrue(page.evaluate(check))
+        page.fill("#comment", "")
+        self.assertFalse(page.evaluate(check))
+        page.click("#saveSlide")
+        self.assertTrue(page.evaluate(check))
+
+    def test_library_drawing_and_pdf(self):
+        page = self.open_viewer()
+        page.click("#browse")
+        page.click("#rows")
+        page.fill("#query", "liver")
+        expect(page.locator(".specimen")).to_have_count(1)
+        page.fill("#query", "")
+        page.locator(".specimen").first.click()
+        self.draw_line(page)
         page.fill("#comment", "My note")
         page.click("#saveSlide")
         page.click("#next")
@@ -242,6 +287,45 @@ class BrowserTests(unittest.TestCase):
         expect(student.locator("body.following")).to_have_count(1)
         expect(student.locator("#comment")).to_have_value("")
         return teacher, student
+
+    def test_stale_notes_on_leave(self):
+        teacher, student = self.start_class()
+        pending = []
+        student.route("**/Liver.json", lambda route: pending.append(route))
+        teacher.click("#next")
+        expect(student.locator("#title")).to_have_text("Liver")
+        student.wait_for_function("() => document.querySelector('#pdf').disabled")
+        student.wait_for_function(
+            "async () => !!(await import('/state.js')).active.item"
+        )
+        student.click("#leave")
+        expect(student.locator("#title")).to_have_text("Kidney")
+        expect(student.locator("#pdf")).to_be_enabled()
+        pending[0].fulfill(json=[{"x": 1, "y": 2, "text": "Stale pin"}])
+        student.evaluate(
+            "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
+        )
+        expect(student.locator("#list")).to_be_empty()
+        teacher.click("#present")
+
+    def test_presenter_reload_ends_room(self):
+        teacher, student = self.start_class()
+        teacher.once("dialog", lambda dialog: dialog.accept())
+        teacher.reload()
+        expect(student.locator("body.following")).to_have_count(0)
+        expect(student.locator("#state")).to_have_text("Session ended")
+
+    def test_stop_during_update(self):
+        teacher, student = self.start_class()
+        pending = []
+        teacher.route("**/live/*", lambda route: pending.append(route), times=1)
+        with teacher.expect_request("**/live/*"):
+            teacher.click("#plus")
+        teacher.click("#present")
+        expect(teacher.locator("#state")).to_contain_text("Stopping")
+        pending[0].continue_()
+        expect(teacher.locator("#state")).to_have_text("Presentation ended")
+        expect(student.locator("body.following")).to_have_count(0)
 
     def test_failed_teacher_slide_restores_student_view(self):
         teacher, student = self.start_class()

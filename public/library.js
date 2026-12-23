@@ -4,7 +4,7 @@ import { el, config, active, session, v } from './state.js';
 const library = el('library');
 const fields = ['organism', 'organ', 'stain', 'category'];
 const filters = ['collection', ...fields];
-const pageSize = config.pageSize;
+const pageSize = config?.pageSize;
 const titles = new Map();
 const slideTitle = (id) => titles.get(id) || id;
 let positions = new Map();
@@ -81,7 +81,7 @@ function renderResults() {
 function choose(id) {
   if (session.personal || active.pending) return;
   // A saved slide may be outside the current library filters.
-  if (!positions.has(id)) el('reset').click();
+  if (!positions.has(id)) resetFilters();
   const url = new URL(location.pathname, location.origin);
   url.searchParams.set('slide', id);
   if (el('collection').value)
@@ -129,7 +129,7 @@ function restoreFilters() {
 }
 
 async function openLibrary() {
-  const response = await fetch('library.json?details');
+  const response = await fetch('library.json');
   if (!response.ok) throw Error();
   catalogue = await response.json();
   if (!catalogue.length) {
@@ -137,8 +137,7 @@ async function openLibrary() {
     return;
   }
   for (const row of catalogue) {
-    row.title ||=
-      row.id === 'demo' ? 'Synthetic sample' : row.id.replaceAll('-', ' ');
+    row.title ||= row.id.replaceAll('-', ' ');
     titles.set(row.id, row.title);
     row.collection ||= [];
     row.search = [
@@ -165,14 +164,14 @@ async function openLibrary() {
     el('status').textContent = !valid
       ? 'Collection unavailable'
       : 'Slide unavailable';
-    el('browse').click();
+    browse();
     return;
   }
   v.raiseEvent('slide-selected', { id });
 }
 
-el('browse').onclick = () => {
-  if (session.personal) return;
+function browse() {
+  if (!config || session.personal || active.pending) return;
   if (!library.open) library.showModal();
   page = Math.floor((positions.get(active.slide) ?? 0) / pageSize);
   renderResults();
@@ -181,17 +180,19 @@ el('browse').onclick = () => {
     ?.scrollIntoView({ block: 'nearest' });
   el('query').focus();
   el('query').select();
-};
+}
+el('browse').onclick = browse;
 el('close').onclick = () => library.close();
 library.onclose = restoreFilters;
 el('query').oninput = filterSlides;
 el('query').onkeydown = (event) => {
   if (event.key === 'Enter' && matches.length) choose(matches[0].id);
 };
-el('reset').onclick = () => {
+function resetFilters() {
   for (const key of [...filters, 'query']) el(key).value = '';
   filterSlides();
-};
+}
+el('reset').onclick = resetFilters;
 el('grid').onclick = () => layout(false);
 el('rows').onclick = () => layout(true);
 el('backPage').onclick = () => {
@@ -215,7 +216,7 @@ el('share').onclick = async () => {
 document.addEventListener('keydown', (event) => {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault();
-    el('browse').click();
+    browse();
   }
 });
 

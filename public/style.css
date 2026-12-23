@@ -21,10 +21,6 @@ main {
   grid-template-columns: 1fr 300px;
   min-height: 0;
 }
-#view {
-  background: #edece9;
-  min-width: 0;
-}
 h2 {
   font-size: 18px;
   margin: 0 0 12px;
@@ -58,17 +54,8 @@ button:hover,
 small {
   color: #665d60;
 }
-@media (max-width: 720px) {
-  :root {
-    --control-height: 44px;
-  }
-  main {
-    display: block;
-    height: auto;
-  }
-  #stage {
-    height: 56dvh;
-  }
+#view {
+  background: #edece9;
 }
 #stage {
   position: relative;
@@ -94,11 +81,26 @@ textarea {
   font: inherit;
   border: 1px solid var(--line);
   border-radius: 7px;
-  padding: 6px;
 }
 textarea {
+  padding: 8px 10px;
   width: 100%;
   resize: vertical;
+}
+select {
+  appearance: none;
+  padding: 7px 34px 7px 11px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 6 5 5 5-5' fill='none' stroke='%23760012' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-position: right 11px center;
+  background-size: 15px;
+  background-repeat: no-repeat;
+  text-overflow: ellipsis;
+}
+@media (forced-colors: active) {
+  select {
+    appearance: auto;
+    background-image: none;
+  }
 }
 button:disabled {
   opacity: 0.5;
@@ -216,35 +218,6 @@ header nav button:enabled:hover {
   font-variant-numeric: tabular-nums;
   color: #ffe1e6;
 }
-@media (max-width: 1000px) {
-  header {
-    grid-template-columns: auto auto auto minmax(0, 1fr);
-    grid-template-areas:
-      'brand browse steps title'
-      'brand browse steps credit'
-      'brand browse steps status';
-    column-gap: 12px;
-  }
-}
-@media (max-width: 720px) {
-  header {
-    grid-template-columns: 1fr auto;
-    grid-template-areas:
-      'brand browse'
-      'title steps'
-      'credit credit'
-      'status status';
-    padding: 10px 16px;
-  }
-  header nav {
-    justify-self: end;
-    margin-block: 8px 4px;
-  }
-  header nav button {
-    width: 42px;
-    min-height: 42px;
-  }
-}
 /* Zoom and classroom controls */
 footer,
 #nav,
@@ -257,6 +230,7 @@ footer,
   align-items: center;
 }
 footer {
+  flex-wrap: wrap;
   background: white;
   border-top: 1px solid var(--line);
   padding: 10px 18px;
@@ -264,15 +238,10 @@ footer {
   gap: 12px 24px;
   justify-content: space-between;
 }
-footer,
-#session,
-.sessionInfo,
-.sessionActions {
-  flex-wrap: wrap;
-}
 #nav,
 .sessionInfo,
 .sessionActions {
+  flex-wrap: wrap;
   gap: 8px;
 }
 .footerLabel {
@@ -298,6 +267,7 @@ footer button {
   border-left: none;
 }
 #session {
+  flex-wrap: wrap;
   gap: 10px 14px;
 }
 #code:empty {
@@ -317,54 +287,14 @@ footer button {
 #leave {
   color: var(--red);
 }
-@media (min-width: 721px) and (max-width: 960px) {
-  footer {
-    padding-inline: 12px;
-    column-gap: 16px;
-  }
-  footer button {
-    padding-inline: 9px;
-  }
-  #session {
-    column-gap: 8px;
-  }
-}
-@media (max-width: 720px) {
-  footer {
-    padding: 12px 16px;
-  }
-  #nav,
-  #session,
-  .sessionActions {
-    width: 100%;
-  }
-  #zoomLabel {
-    margin-right: auto;
-  }
-  #session {
-    border-top: 1px solid var(--line);
-    padding-top: 12px;
-  }
-  .sessionActions button {
-    flex: auto;
-  }
-}
 body.following #stage,
 body.following #edits,
 body.following #nav {
   pointer-events: none;
-  opacity: 1;
 }
 body.following #edits,
 body.following #nav {
   opacity: 0.55;
-}
-@media (min-width: 721px) {
-  body {
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    height: 100dvh;
-  }
 }
 
 /* Slide library */
@@ -599,84 +529,6 @@ body.following #nav {
   padding-block: 8px;
   border-top: 1px solid var(--line);
 }
-@media (max-width: 860px) {
-  #library {
-    --gutter: 12px;
-  }
-  #filters {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-  #filters label:first-child {
-    grid-column: 1 / -1;
-  }
-  .rows .specimen {
-    grid-template-columns: 52px 1fr 1fr;
-    row-gap: 3px;
-  }
-  .rows .specimen img {
-    grid-row: span 2;
-  }
-  .rows .specimen small:last-child {
-    text-align: left;
-  }
-}
-@media (max-width: 640px) {
-  #filters,
-  #results {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-  #filters select {
-    padding-left: 7px;
-  }
-  #share {
-    order: 1;
-    width: 100%;
-  }
-  .layouts button {
-    padding-inline: 9px;
-  }
-  .specimen {
-    grid-template-rows: 85px auto auto auto 1fr;
-  }
-  .specimen b,
-  .specimen small {
-    padding-inline: 8px;
-  }
-  .rows .specimen {
-    grid-template-columns: 46px 1fr;
-    gap: 2px 10px;
-  }
-  .rows .specimen img {
-    grid-row: span 4;
-  }
-}
-@media (max-height: 570px), (max-width: 640px) {
-  #library[open] {
-    display: block;
-    scroll-padding-top: 60px;
-  }
-  .library-head {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-  }
-}
-select {
-  appearance: none;
-  padding: 7px 34px 7px 11px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 6 5 5 5-5' fill='none' stroke='%23760012' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  background-position: right 11px center;
-  background-size: 15px;
-  background-repeat: no-repeat;
-  text-overflow: ellipsis;
-}
-@media (forced-colors: active) {
-  select {
-    appearance: auto;
-    background-image: none;
-  }
-}
 #joinCard {
   width: min(94vw, 530px);
   border: none;
@@ -800,9 +652,6 @@ aside button {
   line-height: 1;
   color: var(--red);
 }
-#comment {
-  padding: 8px 10px;
-}
 #saveSlide {
   color: var(--red);
   border-color: var(--red);
@@ -819,16 +668,155 @@ aside button {
 #list button + button {
   margin-top: 6px;
 }
-@media (min-width: 721px) and (max-height: 820px) {
-  aside section:not([hidden]) {
-    padding-block: 10px;
-    gap: 6px;
-  }
-}
 :focus-visible {
   outline: 2px solid var(--red);
   outline-offset: 2px;
 }
 header :focus-visible {
   outline-color: white;
+}
+
+/* Responsive layouts */
+@media (min-width: 721px) {
+  body {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    height: 100dvh;
+  }
+}
+@media (max-width: 1000px) {
+  header {
+    grid-template-columns: auto auto auto minmax(0, 1fr);
+    grid-template-areas:
+      'brand browse steps title'
+      'brand browse steps credit'
+      'brand browse steps status';
+    column-gap: 12px;
+  }
+}
+@media (min-width: 721px) and (max-width: 1000px) {
+  footer {
+    padding-inline: 12px;
+    column-gap: 16px;
+  }
+  footer button {
+    padding-inline: 9px;
+  }
+  #session {
+    column-gap: 8px;
+  }
+}
+@media (min-width: 721px) and (max-height: 820px) {
+  aside section:not([hidden]) {
+    padding-block: 10px;
+    gap: 6px;
+  }
+}
+@media (max-width: 860px) {
+  #library {
+    --gutter: 12px;
+  }
+  #filters {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  #filters label:first-child {
+    grid-column: 1 / -1;
+  }
+  .rows .specimen {
+    grid-template-columns: 52px 1fr 1fr;
+    row-gap: 3px;
+  }
+  .rows .specimen img {
+    grid-row: span 2;
+  }
+  .rows .specimen small:last-child {
+    text-align: left;
+  }
+}
+@media (max-width: 720px) {
+  :root {
+    --control-height: 44px;
+  }
+  main {
+    display: block;
+    height: auto;
+  }
+  #stage {
+    height: 56dvh;
+  }
+  header {
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      'brand browse'
+      'title steps'
+      'credit credit'
+      'status status';
+    padding: 10px 16px;
+  }
+  header nav {
+    justify-self: end;
+    margin-block: 8px 4px;
+  }
+  header nav button {
+    width: 42px;
+    min-height: 42px;
+  }
+  footer {
+    padding: 12px 16px;
+  }
+  #nav,
+  #session,
+  .sessionActions {
+    width: 100%;
+  }
+  #zoomLabel {
+    margin-right: auto;
+  }
+  #session {
+    border-top: 1px solid var(--line);
+    padding-top: 12px;
+  }
+  .sessionActions button {
+    flex: auto;
+  }
+  #filters,
+  #results {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  #filters select {
+    padding-left: 7px;
+  }
+  #share {
+    order: 1;
+    width: 100%;
+  }
+  .layouts button {
+    padding-inline: 9px;
+  }
+  .specimen {
+    grid-template-rows: 85px auto auto auto 1fr;
+  }
+  .specimen b,
+  .specimen small {
+    padding-inline: 8px;
+  }
+  .rows .specimen {
+    grid-template-columns: 46px 1fr;
+    gap: 2px 10px;
+  }
+  .rows .specimen img {
+    grid-row: span 4;
+  }
+}
+@media (max-height: 570px), (max-width: 720px) {
+  #library[open] {
+    display: block;
+    scroll-padding-top: 60px;
+  }
+  .library-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
 }
