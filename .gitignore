@@ -1,0 +1,9 @@
+.pixi/
+__pycache__/
+.DS_Store
+public/slides/
+.env
+*.svs
+*.ndpi
+*.mrxs
+*.tif*

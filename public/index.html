@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Tessera</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <strong>Tessera</strong>
+      <button
+        id="browse"
+        aria-haspopup="dialog"
+        title="Search slides (⌘ K or Ctrl K)"
+      >
+        Browse slides
+      </button>
+      <nav aria-label="Slide navigation">
+        <button id="previous" aria-label="Previous slide" disabled>‹</button>
+        <span id="position"></span>
+        <button id="next" aria-label="Next slide" disabled>›</button>
+      </nav>
+      <span id="title"></span>
+      <span id="credit" hidden>
+        <a id="source" target="_blank" rel="noopener noreferrer">
+          Human Protein Atlas
+        </a>
+        ·
+        <a
+          href="https://creativecommons.org/licenses/by/4.0/"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          CC BY 4.0
+        </a>
+      </span>
+      <span id="status">Opening…</span>
+    </header>
+    <dialog id="library" aria-labelledby="library-title">
+      <div class="library-head">
+        <h2 id="library-title">Slide library</h2>
+        <button id="close" aria-label="Close library">×</button>
+      </div>
+      <input
+        id="query"
+        type="search"
+        aria-label="Search slides"
+        placeholder="Search title, organ, stain, collection or slide ID"
+        autofocus
+      />
+      <div id="filters">
+        <select id="collection" aria-label="Collection">
+          <option value="">All collections</option>
+        </select>
+        <select id="organ" aria-label="Organ">
+          <option value="">All organs</option>
+        </select>
+        <select id="stain" aria-label="Stain">
+          <option value="">All stains</option>
+        </select>
+        <select id="category" aria-label="Category">
+          <option value="">All categories</option>
+        </select>
+        <button id="reset">Clear</button>
+      </div>
+      <div class="library-head">
+        <span id="count" role="status"></span>
+        <button id="share" hidden>Copy collection link</button>
+        <button id="grid" aria-pressed="true">Grid</button>
+        <button id="rows" aria-pressed="false">List</button>
+      </div>
+      <div id="results"></div>
+      <div id="pages" hidden>
+        <button id="backPage">Previous</button>
+        <span id="page"></span>
+        <button id="morePage">Next</button>
+      </div>
+    </dialog>
+    <dialog id="joinCard" aria-labelledby="joinTitle">
+      <h2 id="joinTitle">Join this session</h2>
+      <img id="qr" alt="Scan to follow this presentation" />
+      <b id="joinCode"></b>
+      <p id="joinHint"></p>
+      <button id="copyCard">Copy join link</button>
+      <button id="doneCard" autofocus>Back to slide</button>
+    </dialog>
+    <main>
+      <div id="stage">
+        <div id="view"></div>
+        <svg id="ink">
+          <g
+            id="lines"
+            fill="none"
+            stroke="#0757cd"
+            stroke-width="3"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          ></g>
+        </svg>
+      </div>
+      <aside>
+        <section id="deck" hidden>
+          <h2>Session slides</h2>
+          <button id="saveSlide">Save current slide</button>
+          <div id="savedSlides"></div>
+          <button id="allPdf" disabled>Download set PDF</button>
+          <button id="clearSet" disabled>Clear set</button>
+          <p><small id="deckHint"></small></p>
+        </section>
+        <label for="comment"><b>My private comments</b></label>
+        <textarea
+          id="comment"
+          rows="2"
+          placeholder="Included in your PDF"
+        ></textarea>
+        <button id="pdf" disabled>Download PDF</button>
+        <p>
+          <small id="result">Export before reloading or leaving.</small>
+        </p>
+        <div id="edits">
+          <h2>Drawing layer</h2>
+          <div id="tools">
+            <button id="pan" aria-pressed="true">Pan</button>
+            <button id="draw">Draw</button>
+            <button id="erase">Erase</button>
+            <button id="undo" disabled>Undo</button>
+          </div>
+          <label>
+            <input id="visible" type="checkbox" checked />
+            Show drawings
+          </label>
+          <p><small id="guide">Scroll to zoom · Drag to move</small></p>
+          <h2>Teaching notes</h2>
+          <label>
+            <input type="checkbox" checked id="show" />
+            Show pins
+          </label>
+          <div id="list"></div>
+          <button id="add">Add pin</button>
+          <button id="save">Export notes</button>
+          <p>
+            <small id="hint">
+              New pins and drawings last until you reload. Export to keep a
+              copy.
+            </small>
+          </p>
+        </div>
+      </aside>
+    </main>
+    <footer>
+      <span id="nav">
+        <button id="minus" aria-label="Zoom out">−</button>
+        <button id="plus" aria-label="Zoom in">+</button>
+        <button id="fit">Fit slide</button>
+      </span>
+      <div id="session" hidden>
+        <button id="follow">Join session</button>
+        <button id="present">Present</button>
+        <b id="code"></b>
+        <button id="showQR" hidden>Show QR</button>
+        <button id="copySession" hidden>Copy join link</button>
+        <button id="leave" hidden>Leave session</button>
+        <small id="state" role="status"></small>
+      </div>
+    </footer>
+    <script src="vendor/osd.js"></script>
+    <script src="viewer.js"></script>
+    <script src="vendor/pdf-lib.js"></script>
+    <script src="library.js"></script>
+    <script src="deck.js"></script>
+    <script src="session.js"></script>
+    <script src="drawing.js"></script>
+    <script src="export.js"></script>
+  </body>
+</html>

@@ -1,0 +1,224 @@
+// The URL carries the selected slide and collection. Other filters stay in the fragment.
+const library = el('library');
+const filters = ['collection', 'organ', 'stain', 'category'];
+const pageSize = 24;
+let catalogue = [],
+  matches = [],
+  page = 0;
+const slug = (name) => name.toLowerCase().trim().replace(/\s+/g, '-');
+
+function filterSlides() {
+  const words = el('query').value.toLowerCase().trim().split(/\s+/);
+  matches = catalogue.filter(
+    (row) =>
+      words.every((word) => row.search.includes(word)) &&
+      filters.every(
+        (key) =>
+          !el(key).value ||
+          (key === 'collection'
+            ? row.collection.includes(el(key).value)
+            : row[key] === el(key).value),
+      ),
+  );
+  page = 0;
+  renderResults();
+}
+
+function renderResults() {
+  const start = page * pageSize;
+  const total = matches.length;
+  el('count').textContent = total
+    ? total + (total === 1 ? ' slide' : ' slides')
+    : 'No matches. Try clearing filters.';
+  el('share').hidden = !el('collection').value;
+  el('share').textContent = 'Copy collection link';
+  el('pages').hidden = total <= pageSize;
+  el('backPage').disabled = page === 0;
+  el('morePage').disabled = start + pageSize >= total;
+  el('page').textContent = page + 1 + ' / ' + Math.ceil(total / pageSize);
+  const results = el('results');
+  results.replaceChildren();
+  if (!library.open) return;
+  for (const row of matches.slice(start, start + pageSize)) {
+    const card = document.createElement('button');
+    card.className = 'specimen';
+    card.setAttribute('aria-current', row.id === slide);
+    const image = new Image();
+    image.alt = '';
+    image.loading = 'lazy';
+    // Level 7 fits in one standard Deep Zoom tile.
+    image.onerror = () => {
+      image.style.visibility = 'hidden';
+    };
+    image.src = 'slides/' + row.id + '_files/7/0_0.jpg';
+    const title = document.createElement('b');
+    title.textContent = row.title;
+    const detail = document.createElement('small');
+    detail.textContent = [row.organ, row.stain, row.category]
+      .filter(Boolean)
+      .join(' · ');
+    const code = document.createElement('small');
+    code.textContent = row.id;
+    card.append(image, title, detail, code);
+    card.onclick = () => choose(row);
+    results.append(card);
+  }
+  results.scrollTop = 0;
+}
+
+function choose(row) {
+  if (personal || (!ready && item)) return;
+  const url = new URL(location.pathname, location.origin);
+  url.searchParams.set('slide', row.id);
+  if (el('collection').value)
+    url.searchParams.set('collection', slug(el('collection').value));
+  const options = new URLSearchParams();
+  for (const key of ['query', 'organ', 'stain', 'category']) {
+    if (el(key).value) options.set(key, el(key).value);
+  }
+  if (el('results').classList.contains('rows')) options.set('layout', 'list');
+  url.hash = options.toString();
+  history.replaceState(null, '', url);
+  library.close();
+  if (row.id === slide) updateNavigation();
+  else changeSlide(row.id);
+}
+
+function updateNavigation() {
+  const index = matches.findIndex((row) => row.id === slide);
+  el('position').textContent =
+    index < 0 ? '—' : index + 1 + ' / ' + matches.length;
+  el('previous').disabled = index <= 0;
+  el('next').disabled = index < 0 || index + 1 >= matches.length;
+  el('previous').onclick = () => choose(matches[index - 1]);
+  el('next').onclick = () => choose(matches[index + 1]);
+}
+
+function layout(list) {
+  el('results').classList.toggle('rows', list);
+  el('grid').setAttribute('aria-pressed', !list);
+  el('rows').setAttribute('aria-pressed', list);
+}
+
+function restoreFilters() {
+  const options = new URLSearchParams(location.hash.slice(1));
+  const collection = new URLSearchParams(location.search).get('collection');
+  const selected = [...el('collection').options].find(
+    (o) => slug(o.value) === slug(collection || ''),
+  );
+  el('collection').value = selected?.value || '';
+  for (const key of ['query', 'organ', 'stain', 'category'])
+    el(key).value = options.get(key) || '';
+  layout(options.get('layout') === 'list');
+  filterSlides();
+  return !!selected;
+}
+
+async function openLibrary() {
+  const response = await fetch('library.json?details');
+  if (!response.ok) throw Error();
+  catalogue = await response.json();
+  if (!catalogue.length) {
+    el('status').textContent = 'No published slides';
+    return;
+  }
+  for (const row of catalogue) {
+    row.title ||= row.id.replaceAll('-', ' ');
+    row.collection ||= [];
+    row.search = [
+      row.id,
+      row.title,
+      row.organ,
+      row.stain,
+      row.category,
+      ...row.collection,
+    ]
+      .join(' ')
+      .toLowerCase();
+  }
+  for (const key of filters) {
+    const values = new Set(
+      catalogue.flatMap((row) => row[key]).filter(Boolean),
+    );
+    for (const value of [...values].sort())
+      el(key).add(new Option(value, value));
+    el(key).onchange = filterSlides;
+  }
+  const valid = restoreFilters();
+  if (
+    !slide ||
+    (slide === 'demo' && !catalogue.some((row) => row.id === slide))
+  ) {
+    slide = (matches.find((row) => row.id === 'Normal-kidney') || matches[0])
+      ?.id;
+  }
+  const row = matches.find((row) => row.id === slide);
+  if (!valid || !row) {
+    el('status').textContent = !valid
+      ? 'Collection unavailable'
+      : 'Slide unavailable';
+    el('browse').click();
+    return;
+  }
+  el('title').textContent = slide === 'demo' ? 'Synthetic sample' : row.title;
+
+  el('session').hidden = false;
+  updateNavigation();
+  v.open('slides/' + slide + '.dzi');
+}
+
+el('browse').onclick = () => {
+  if (personal) return;
+  if (!library.open) library.showModal();
+  page = Math.max(
+    0,
+    Math.floor(matches.findIndex((r) => r.id === slide) / pageSize),
+  );
+  renderResults();
+  el('results')
+    .querySelector('[aria-current=true]')
+    ?.scrollIntoView({ block: 'nearest' });
+  el('query').focus();
+  el('query').select();
+};
+el('close').onclick = () => library.close();
+library.onclose = restoreFilters;
+el('query').oninput = filterSlides;
+el('query').onkeydown = (event) => {
+  if (event.key === 'Enter' && matches.length) choose(matches[0]);
+};
+el('reset').onclick = () => {
+  for (const key of [...filters, 'query']) el(key).value = '';
+  filterSlides();
+};
+el('grid').onclick = () => layout(false);
+el('rows').onclick = () => layout(true);
+el('backPage').onclick = () => {
+  page--;
+  renderResults();
+};
+el('morePage').onclick = () => {
+  page++;
+  renderResults();
+};
+el('share').onclick = async () => {
+  const url = new URL(location.pathname, location.origin);
+  url.searchParams.set('collection', slug(el('collection').value));
+  try {
+    await navigator.clipboard.writeText(url.href);
+    el('share').textContent = 'Link copied';
+  } catch {
+    prompt('Collection link', url.href);
+  }
+};
+document.addEventListener('keydown', (event) => {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault();
+    el('browse').click();
+  }
+});
+window.addEventListener('DOMContentLoaded', () => {
+  openLibrary().catch(() => {
+    el('status').textContent = 'Cannot load slide library';
+  });
+});

@@ -1,0 +1,12 @@
+id,title,organ,stain,category,collections
+Normal-anal-skin,Normal anal skin,Anal skin,H&E,Normal,Normal histology|Integumentary system
+Normal-colon,Normal colon,Colon,H&E,Normal,Normal histology|Digestive system
+Normal-kidney,Normal kidney,Kidney,H&E,Normal,Normal histology|Urinary system
+Normal-kidney-HD,Normal kidney (HD),Kidney,H&E,Normal,Normal histology|Urinary system
+Normal-liver,Normal liver,Liver,H&E,Normal,Normal histology|Digestive system
+Normal-lung,Normal lung,Lung,H&E,Normal,Normal histology|Respiratory system
+Normal-pancreas,Normal pancreas,Pancreas,H&E,Normal,Normal histology|Digestive system|Endocrine system
+Normal-spleen,Normal spleen,Spleen,H&E,Normal,Normal histology|Lymphatic system
+Normal-stomach,Normal stomach,Stomach,H&E,Normal,Normal histology|Digestive system
+Normal-testis,Normal testis,Testis,H&E,Normal,Normal histology|Reproductive system
+Normal-thyroid-gland,Normal thyroid gland,Thyroid gland,H&E,Normal,Normal histology|Endocrine system

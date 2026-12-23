@@ -1,2 +1,95 @@
 # Tessera
 Virtual microscopy for teaching and learning.
+
+## Run locally
+
+Install [Pixi](https://pixi.sh/), open a terminal in the repository and run
+
+```sh
+pixi run start
+```
+
+Open [Tessera](http://127.0.0.1:8770/). The first run downloads the locked environment and generates a synthetic sample if the local library is empty. Later runs reuse both. Stop with Ctrl+C. The lockfile covers Apple Silicon and Linux x86-64. No Node installation, CDN, database or external image service is needed.
+
+## Browse and curate slides
+
+Select **Browse slides** or press **⌘ K** / **Ctrl K**. Search words match across the slide ID, title, organ, stain, category and collections. Combine filters, switch between Grid and List, then select a result. Previous and Next step through that selection. Press Escape to cancel. To restore all slides, clear filters and select a slide. Up to 24 results appear per page. The viewer loads small level-7 JPEG tiles as previews only when browsing.
+
+Edit [library.csv](library.csv) in a spreadsheet and save as comma-separated UTF-8. Refresh Tessera after saving. Use one row per slide and keep the header unchanged.
+
+| Column | Meaning |
+| --- | --- |
+| id | Exact DZI filename without the extension, including case |
+| title | Student-facing title or neutral case number |
+| organ, stain, category | Optional searchable fields |
+| collections | One or more names separated by a vertical bar, such as `Digestive system\|Endocrine system` |
+
+Only files actually present in the slide folder appear. Files missing from the CSV use their ID as the title. All fields and slide IDs are visible to admitted users. Use neutral file names and metadata for assessments.
+
+Choose a collection and use **Copy collection link** for Moodle. For example, [Digestive system](http://127.0.0.1:8770/?collection=digestive-system) opens that collection on the local server. The link includes the collection only. Use distinct collection names after converting spaces to hyphens and lowercasing. These filters do not restrict access.
+
+## Optional real tissue samples
+
+Run `pixi run atlas` once from a machine with internet access, then `pixi run start` or refresh an already open viewer. This imports ten normal tissue images from the [Human Protein Atlas histology dictionary](https://www.proteinatlas.org/learn/dictionary/normal) under [CC BY 4.0](https://www.proteinatlas.org/about/licence). See also [Uhlén et al., Science (2015)](https://doi.org/10.1126/science.1260419). Each slide links to its dictionary entry. The original source identifiers are in `tools/download_examples.py`.
+
+The ten survey images contain Deep Zoom levels 0–12 of each image, retaining the original JPEG tiles at those levels. These are survey views for testing, with limited cellular detail. After import the viewer works offline. The files take about 19 MB and are excluded from Git. Existing slide names are skipped. The unedited synthetic example is moved into `.pixi/atlas/synthetic/` after import. Only run this task during library preparation.
+
+For a closer look, run `pixi run atlas-hd` to install [Normal kidney (HD)](http://127.0.0.1:8770/?slide=Normal-kidney-HD) as a separate sample. This uses the [same kidney section](https://www.proteinatlas.org/learn/dictionary/normal/kidney) through level 14, giving 10,956 × 10,732 pixels. The survey copy is 2,739 × 2,683 pixels. Both use a subset of the source pyramid. Neither replaces a full-resolution scanner file.
+
+Both downloads are optional and run independently of the server. No source images or generated tiles are included in Git. For your own collection, use the slide preparation instructions below and edit `library.csv` only.
+
+## Save and export a slide set
+
+Everyone can use **Session slides**. Choose **Save current slide** for each field of interest. The set keeps one entry per slide in first-saved order. During independent exploration and presenting, navigating away also keeps edited slides. The active saved slide uses its latest edits when exported.
+
+While following, **Save current slide** freezes the visible teacher view with your own private comments. Saving the same specimen again asks before replacing the snapshot. Choose **Explore independently** to open saved slides and annotate them yourself. The student set stays in that tab after the presentation ends. **Clear set** removes the saved entries and keeps the current view open. Reloading or closing the tab discards temporary work.
+
+**Download set PDF** makes one page per saved slide, including the saved field, visible drawings, in-frame pin descriptions, source credit and your comments. Long notes extend the page vertically. **Download PDF** exports just the active view. Both run locally. Wait for the field to sharpen before saving. Tessera keeps a JPEG of the visible field and overlays in the tab, up to 1,600 pixels on the long side at the available display resolution. The 32 MiB budget applies to compressed images across sets in that tab. Decoded images, annotations, undo history, viewer tiles and PDF generation use additional memory.
+
+Set export uses cached fields and the current canvas for the active editable slide. Missing, evicted or incompletely loaded views may need a connection to reconstruct the field. Eviction removes the oldest snapshots first and keeps the slide records. Clear set releases that set’s snapshots. No snapshots are uploaded or written to browser storage. Normal navigation and following a presentation still require the server.
+
+## Teach a session
+
+1. Open a slide and choose **Present**. Locally, enter the key printed in the interactive terminal or supplied through `PRESENTER_KEY`. On campus the gateway authorizes presenters.
+2. Project the QR card that opens automatically. Choose **Show QR** to reopen it, **Copy join link** to share a URL, or share the eight-character code. Segno generates the QR locally from the configured public origin and the student code. The presenter token stays out of the link. Students open the link or choose **Join session** in the same viewer and type the code. Codes are for following only. Keep the local presenter key private.
+3. Switch slides with the library or arrows. Students follow the active slide, viewport, visible pins and completed strokes. A second teacher can present the same slide using a separate session. Use **Save current slide** to add a shortcut under **Session slides**. Slides with drawings, pins or comments are added automatically when you navigate away. Select a shortcut to return to its saved viewport, visible layers, annotations, undo history and private comments. This teaching set lives only in the presenter tab, separate from any personal set you had before presenting.
+4. **Explore independently** restores a student's previous slide and annotations. **Resume following** returns to the current teaching view. **Leave session** disconnects. Comments stay in each browser. Download the PDF for the currently visible view before leaving.
+5. Export any teacher drafts you need before **Stop presenting**. This clears the temporary set, restores the view from before presenting and ends just that class. Refreshing or closing the teacher tab loses the private session token. Start a new session and share the new code if this happens.
+
+One server process serves all classes. Each session holds one validated view in memory. Followers poll every 650 ms. Idle sessions expire after 90 seconds without presenter updates. Restarting Tessera ends all sessions. Links generated on localhost work on the same machine only. Use the university hostname for teaching across devices. The SSO gateway must preserve the session query parameter when redirecting back after login.
+
+## Add a slide
+
+Keep original files outside the repository. Use a de-identified sample supported by the installed libvips/OpenSlide build. Create `public/slides/` first if needed. In a separate terminal, choose a new short name using letters, digits, underscores or hyphens.
+
+```sh
+pixi run vips dzsave "/path/to/sample.svs" public/slides/case01 --tile-size 256 --overlap 0 --suffix ".jpg[Q=88]" --strip
+```
+
+Refresh the library or open [case01](http://127.0.0.1:8770/?slide=case01). To publish annotations, place the exported `case01.json` beside `case01.dzi`. The tiles, DZI and annotations under `public/slides/` are ignored by Git. Only the listed application assets and matched DZI, JSON and tile paths are served. Avoid symlinks. Inspect the converted pixels and files before sharing. Hidden annotations are not an access control mechanism.
+
+## Layout and checks
+
+- `server.py` serves the viewer, discovers DZI files and relays temporary presentations in memory.
+- `public/` contains plain HTML, CSS and JavaScript. OpenSeadragon 5.0.1 and pdf-lib 1.17.1 are bundled with their licenses under `public/vendor/`.
+- `public/deck.js` manages private drafts and snapshots. `session.js` handles live teaching and `export.js` builds PDFs.
+- `tools/` contains the optional example downloader and synthetic generator. `pixi run demo` regenerates the synthetic slide and resets its sample notes.
+- `pixi run test` exercises library discovery, presentation permissions, isolation and expiry using temporary files.
+
+## University hosting
+
+Tessera has no user accounts, login pages, uploads or database. All admitted users can read the entire published collection, including annotation JSON. Use a separate deployment if courses need different access. A Moodle link works directly. Cross-origin iframe embedding is disabled.
+
+1. Prepare slides offline with an administrator account. Copy the completed DZI, tile directory and optional notes to `public/slides/`. Publish the DZI last. Keep originals elsewhere. Remove any synthetic demo before publishing a real collection. The library is discovered on refresh.
+2. Install the locked environment with `pixi install --locked`. Give the service account read access only to the project and slide tree. Use a read-only mount for the slides if possible. Keep Pixi's runtime cache separate. Run one instance with `TESSERA_ORIGIN=https://tessera.example.edu pixi run start`, substituting the actual external origin. This skips demo generation. The application binds only to 127.0.0.1:8770. An already provisioned environment can launch `python -B server.py` directly.
+3. Put the **entire site** behind campus HTTPS and SSO on a dedicated host. Forward every route to Tessera, preserve the public Host and Origin, and prevent direct access to the backend. Do not mount the public folder separately. Keep the loopback interface isolated from untrusted local processes.
+4. At the gateway, **strip all incoming X-Tessera-Presenter headers**. Permit POST on both `/live/` and `/live/{code}` only for instructors, setting `X-Tessera-Presenter: 1` from trusted university permissions. Forward the private `X-Session-Token` header unchanged and never log it. Other users only need GET and HEAD. Without this trusted signal presenting is denied. The local key is ignored in campus mode. The server trusts the gateway for identity and access.
+5. Apply timeouts, rate limits and a 2,000,000-byte request limit at the gateway. Do not log request bodies, presenter secrets or sensitive slide names. The viewer disables Uvicorn access logs. Browser PDF and JSON downloads remain on the device.
+
+Keep one worker because live sessions are in memory. The initial limits are 32 concurrent sessions, 500 pins of up to 2,000 characters, 1,000 strokes and 50,000 total points per snapshot. These are safeguards, not measured classroom capacity.
+
+## Release checklist
+
+- Run `pixi run test`. Use `pixi run check-updates` to preview environment updates without changing the lock. Review upstream advisories for the bundled OpenSeadragon and pdf-lib files separately. Repeat after dependency changes and before each term.
+- Verify that logged-out visitors cannot retrieve tiles, notes, live state or the library. Test instructor and student roles through the actual gateway, including logout.
+- Check real scanner images, download permissions, PDF output and expected classroom load before rollout.

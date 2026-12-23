@@ -1,0 +1,262 @@
+"""Read-only slide viewer with a bounded, in-memory classroom relay."""
+
+import asyncio
+import csv
+import os
+import re
+import secrets
+import sys
+from pathlib import Path
+from typing import Annotated
+from urllib.parse import urlsplit
+
+import segno
+import uvicorn
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from starlette.applications import Starlette
+from starlette.exceptions import HTTPException
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.responses import FileResponse, JSONResponse, Response
+from starlette.routing import Route
+
+PUBLIC = Path(__file__).resolve().parent / "public"
+ASSETS = {
+    "index.html",
+    "style.css",
+    "viewer.js",
+    "library.js",
+    "session.js",
+    "deck.js",
+    "drawing.js",
+    "export.js",
+    "vendor/osd.js",
+    "vendor/pdf-lib.js",
+}
+NAME = r"[A-Za-z0-9_-]{1,100}"
+SLIDE = re.compile(
+    rf"slides/({NAME})(?:\.(?:dzi|json)|_files/[0-9]{{1,2}}/[0-9]{{1,9}}_[0-9]{{1,9}}\.(?:jpe?g|png))"
+)
+LOCAL = "http://127.0.0.1:8770"
+ORIGIN = os.getenv("TESSERA_ORIGIN", LOCAL).rstrip("/")
+if ORIGIN != LOCAL and not re.fullmatch(r"https://[A-Za-z0-9.-]+(:[0-9]+)?", ORIGIN):
+    raise ValueError("TESSERA_ORIGIN must be the external HTTPS origin")
+KEY = os.getenv("PRESENTER_KEY") or secrets.token_urlsafe(24)
+MAX_BYTES = 2_000_000
+SESSION_SECONDS = 90
+rooms = {}
+
+
+class Payload(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+
+
+Pixel = Annotated[int, Field(ge=0, le=100_000_000)]
+Stroke = Annotated[list[tuple[Pixel, Pixel]], Field(min_length=2)]
+
+
+class Note(Payload):
+    x: Pixel
+    y: Pixel
+    text: str = Field(min_length=1, max_length=2000)
+
+
+class View(Payload):
+    slide: str
+    x: float = Field(ge=-1000, le=1000)
+    y: float = Field(ge=-1000, le=1000)
+    width: float = Field(gt=0, le=1000)
+    height: float = Field(gt=0, le=1000)
+    pins: bool
+    ink: bool
+    notes: list[Note] = Field(max_length=500)
+    strokes: list[Stroke] = Field(max_length=1000)
+
+
+def published(path):
+    # The administrator controls the tree. Never follow links out of it.
+    file = PUBLIC / path
+    return file.resolve() == file and file.is_file()
+
+
+def has_slide(name):
+    return re.fullmatch(NAME, name) and published(f"slides/{name}.dzi")
+
+
+def library(request):
+    folder = PUBLIC / "slides"
+    ids = (
+        []
+        if folder.is_symlink()
+        else sorted(p.stem for p in folder.glob("*.dzi") if has_slide(p.stem))
+    )
+    if "details" not in request.query_params:
+        return JSONResponse(ids)
+    metadata = read_catalogue()
+    return JSONResponse([{"id": name, **metadata.get(name, {})} for name in ids])
+
+
+def read_catalogue():
+    """Only expose public teaching fields for the published slide IDs."""
+    metadata = {}
+    catalogue = PUBLIC.parent / "library.csv"
+    if catalogue.is_file() and not catalogue.is_symlink():
+        with catalogue.open(encoding="utf-8-sig", newline="") as file:
+            for row in csv.DictReader(file):
+                fields = {
+                    k: (row.get(k) or "").strip()
+                    for k in ("title", "organ", "stain", "category")
+                }
+                fields["collection"] = [
+                    c.strip()
+                    for c in (row.get("collections") or "").split("|")
+                    if c.strip()
+                ]
+                metadata[(row.get("id") or "").strip()] = fields
+    return metadata
+
+
+def static(request):
+    path = request.path_params["path"] or "index.html"
+    if path not in ASSETS:
+        match = SLIDE.fullmatch(path)
+        if not match or not has_slide(match[1]):
+            raise HTTPException(404)
+    if not published(path):
+        raise HTTPException(404)
+    mime = "application/xml" if path.endswith(".dzi") else None
+    return FileResponse(PUBLIC / path, media_type=mime)
+
+
+def can_present(request):
+    if request.headers.get("origin") != ORIGIN:
+        return False
+    if ORIGIN != LOCAL:
+        # Only the trusted gateway may set this header.
+        return request.headers.get("x-tessera-presenter") == "1"
+    return secrets.compare_digest(
+        request.headers.get("x-presenter", "").encode(), KEY.encode()
+    )
+
+
+class Room:
+    def __init__(self):
+        self.token = secrets.token_urlsafe(32)
+        self.timer = None
+
+
+async def read_view(request):
+    """Validate a snapshot or the JSON null used to stop presenting."""
+    if request.headers.get("content-type", "").split(";")[0] != "application/json":
+        raise HTTPException(415)
+    length = request.headers.get("content-length", "")
+    if not re.fullmatch("[0-9]{1,7}", length) or not 0 < int(length) <= MAX_BYTES:
+        raise HTTPException(413)
+    try:
+        async with asyncio.timeout(5):
+            data = await request.body()
+        if len(data) != int(length):
+            raise HTTPException(400)
+        if data != b"null":
+            view = View.model_validate_json(data)
+            if not has_slide(view.slide):
+                raise HTTPException(422)
+            if sum(map(len, view.strokes)) > 50000:
+                raise HTTPException(422)
+            data = view.model_dump_json().encode()
+    except ValidationError:
+        raise HTTPException(422) from None
+    except TimeoutError:
+        raise HTTPException(408) from None
+
+    return data
+
+
+async def live(request):
+    code = request.path_params.get("code")
+    if request.method != "POST":
+        if code not in rooms:
+            raise HTTPException(404)
+        return Response(rooms[code].data, media_type="application/json")
+    if not can_present(request):
+        raise HTTPException(403)
+    data = await read_view(request)
+
+    # No awaits during ownership checks, allocation or replacement.
+    creating = code is None
+    if creating:
+        if data == b"null":
+            raise HTTPException(422)
+        if len(rooms) >= 32:
+            raise HTTPException(503)
+        while code is None or code in rooms:
+            code = "".join(
+                secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(8)
+            )
+        rooms[code] = Room()
+    room = rooms.get(code)
+    if not room:
+        raise HTTPException(404)
+    if not creating:
+        if not secrets.compare_digest(
+            room.token.encode(), request.headers.get("x-session-token", "").encode()
+        ):
+            raise HTTPException(403)
+        room.timer.cancel()
+    if data == b"null":
+        del rooms[code]
+    else:
+        room.data = data
+        room.timer = asyncio.get_running_loop().call_later(
+            SESSION_SECONDS, rooms.pop, code, None
+        )
+    if creating:
+        link = f"{ORIGIN}/?session={code}"
+        qr = segno.make_qr(link, error="m").png_data_uri(scale=12)
+        return JSONResponse(
+            {"code": code, "token": room.token, "link": link, "qr": qr}, status_code=201
+        )
+    return Response(status_code=204)
+
+
+app = Starlette(
+    routes=[
+        Route("/library.json", library),
+        Route("/live/", live, methods=["POST"]),
+        Route("/live/{code}", live, methods=["GET", "POST"]),
+        Route("/{path:path}", static),
+    ]
+)
+
+
+async def protect(request, call_next):
+    if request.headers.get("host") != urlsplit(ORIGIN).netloc:
+        return Response(status_code=400)
+    response = await call_next(request)
+    response.headers.update(
+        {
+            "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'none'",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+            "Cache-Control": "private, no-store",
+            "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+        }
+    )
+    return response
+
+
+app.add_middleware(BaseHTTPMiddleware, dispatch=protect)
+
+if __name__ == "__main__":
+    print(f"Tessera · {ORIGIN}/", flush=True)
+    if ORIGIN == LOCAL and sys.stdout.isatty() and not os.getenv("PRESENTER_KEY"):
+        print("Local presenter key:", KEY)
+    uvicorn.run(
+        app,
+        host="127.0.0.1",
+        port=8770,
+        access_log=False,
+        proxy_headers=False,
+        server_header=False,
+        limit_concurrency=256,
+        timeout_keep_alive=5,
+    )
