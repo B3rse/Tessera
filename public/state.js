@@ -8,7 +8,8 @@ async function loadConfig() {
   } catch {
     el('status').textContent = 'Cannot load configuration. Reload to retry.';
     el('browse').disabled = true;
-    return null;
+    // Never settle, so no module that imports state.js runs without config.
+    return new Promise(() => {});
   }
 }
 const config = await loadConfig();
@@ -22,7 +23,7 @@ const v = OpenSeadragon({
   navigatorPosition: 'BOTTOM_RIGHT',
   animationTime: 0.45,
   maxZoomPixelRatio: 3,
-  imageLoaderLimit: 6,
+  imageLoaderLimit: config.imageLoaderLimit,
 });
 
 const active = {

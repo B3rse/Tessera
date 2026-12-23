@@ -41,7 +41,10 @@ NAME = r"[A-Za-z0-9_-]{1,100}"
 SLIDE = re.compile(
     rf"slides/({NAME})(?:\.(?:dzi|json)|_files/[0-9]{{1,2}}/[0-9]{{1,9}}_[0-9]{{1,9}}\.(?:jpe?g|png))"
 )
-LOCAL = "http://127.0.0.1:8770"
+PORT = os.getenv("TESSERA_PORT", "8770")
+if not re.fullmatch(r"[1-9][0-9]{3,4}", PORT) or not 1024 <= int(PORT) <= 65535:
+    raise ValueError("TESSERA_PORT must be an integer from 1024 to 65535")
+LOCAL = f"http://127.0.0.1:{PORT}"
 ORIGIN = os.getenv("TESSERA_ORIGIN", LOCAL).rstrip("/")
 if ORIGIN != LOCAL and not re.fullmatch(r"https://[A-Za-z0-9.-]+(:[0-9]+)?", ORIGIN):
     raise ValueError("TESSERA_ORIGIN must be the external HTTPS origin")
@@ -52,15 +55,22 @@ def settings(section, keys):
     values = CONFIG[section]
     if set(values) != set(keys.split()):
         raise ValueError(f"Expected these settings in [{section}]: {keys}")
+    minimums = {"tile_cache_seconds": 0, "concurrency_limit": 2}
     for key, value in values.items():
-        if type(value) is not int or value <= 0:
-            raise ValueError(f"{section}.{key} must be a positive integer")
+        minimum = minimums.get(key, 1)
+        if type(value) is not int or value < minimum:
+            raise ValueError(f"{section}.{key} must be an integer >= {minimum}")
     return values
 
 
 CONFIG = tomllib.loads((PUBLIC.parent / "config.toml").read_text(encoding="utf-8"))
-SERVER = settings("server", "max_sessions session_seconds max_view_bytes")
-VIEWER = settings("viewer", "pollMs heartbeatMs snapshotMiB snapshotPixels pageSize")
+SERVER = settings(
+    "server",
+    "max_sessions session_seconds max_view_bytes concurrency_limit tile_cache_seconds",
+)
+VIEWER = settings(
+    "viewer", "pollMs heartbeatMs snapshotMiB snapshotPixels pageSize imageLoaderLimit"
+)
 SESSION_SECONDS = SERVER["session_seconds"]
 MAX_BYTES = SERVER["max_view_bytes"]
 if VIEWER["pollMs"] + VIEWER["heartbeatMs"] >= SESSION_SECONDS * 1000:
@@ -154,7 +164,15 @@ def static(request):
     if not published(path):
         raise HTTPException(404)
     mime = "application/xml" if path.endswith(".dzi") else None
-    return FileResponse(PUBLIC / path, media_type=mime)
+    response = FileResponse(PUBLIC / path, media_type=mime)
+    ttl = SERVER["tile_cache_seconds"]
+    if (
+        ttl
+        and path.startswith("slides/")
+        and path.endswith((".dzi", ".jpg", ".jpeg", ".png"))
+    ):
+        response.headers["Cache-Control"] = f"private, max-age={ttl}"
+    return response
 
 
 def can_present(request):
@@ -263,12 +281,12 @@ async def protect(request, call_next):
     if request.headers.get("host") != urlsplit(ORIGIN).netloc:
         return Response(f"Open {ORIGIN}/", status_code=400, media_type="text/plain")
     response = await call_next(request)
+    response.headers.setdefault("Cache-Control", "private, no-store")
     response.headers.update(
         {
             "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'none'",
             "X-Content-Type-Options": "nosniff",
             "Referrer-Policy": "no-referrer",
-            "Cache-Control": "private, no-store",
             "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
         }
     )
@@ -284,10 +302,11 @@ if __name__ == "__main__":
     uvicorn.run(
         app,
         host="127.0.0.1",
-        port=8770,
+        port=int(PORT),
+        workers=1,  # All live rooms belong to this process.
         access_log=False,
         proxy_headers=False,
         server_header=False,
-        limit_concurrency=256,
+        limit_concurrency=SERVER["concurrency_limit"],
         timeout_keep_alive=5,
     )

@@ -38,7 +38,7 @@ async function renderSaved(view) {
     animationTime: 0,
     maxZoomPixelRatio: 1000,
     minZoomLevel: 0.0001,
-    imageLoaderLimit: 6,
+    imageLoaderLimit: config.imageLoaderLimit,
   });
   let timer;
   try {

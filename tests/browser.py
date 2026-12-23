@@ -93,10 +93,18 @@ class BrowserTests(unittest.TestCase):
         page = self.new_page()
         page.route(
             "**/config.json",
-            lambda route: route.fulfill(json={**server.VIEWER, "snapshotMiB": 1}),
+            lambda route: route.fulfill(
+                json={**server.VIEWER, "snapshotMiB": 1, "imageLoaderLimit": 2}
+            ),
         )
         page.goto(server.ORIGIN)
         expect(page.locator("#pdf")).to_be_enabled()
+        self.assertEqual(
+            page.evaluate(
+                "async () => (await import('/state.js')).v.imageLoader.jobLimit"
+            ),
+            2,
+        )
         # Pad each JPEG so exactly one fits, regardless of browser compression.
         page.evaluate(
             """() => {

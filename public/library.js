@@ -4,7 +4,7 @@ import { el, config, active, session, v } from './state.js';
 const library = el('library');
 const fields = ['organism', 'organ', 'stain', 'category'];
 const filters = ['collection', ...fields];
-const pageSize = config?.pageSize;
+const pageSize = config.pageSize;
 const titles = new Map();
 const slideTitle = (id) => titles.get(id) || id;
 let positions = new Map();
@@ -171,7 +171,7 @@ async function openLibrary() {
 }
 
 function browse() {
-  if (!config || session.personal || active.pending) return;
+  if (session.personal || active.pending) return;
   if (!library.open) library.showModal();
   page = Math.floor((positions.get(active.slide) ?? 0) / pageSize);
   renderResults();

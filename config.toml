@@ -2,6 +2,8 @@
 max_sessions = 32
 session_seconds = 180
 max_view_bytes = 2_000_000
+concurrency_limit = 256
+tile_cache_seconds = 0  # Keep disabled on shared computers.
 
 # Public settings sent to every browser. Keep credentials out of this file.
 [viewer]
@@ -10,3 +12,4 @@ heartbeatMs = 5000
 snapshotMiB = 64
 snapshotPixels = 2048
 pageSize = 24
+imageLoaderLimit = 6

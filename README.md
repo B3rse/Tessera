@@ -11,6 +11,8 @@ pixi run start
 
 Open [Tessera](http://127.0.0.1:8770/). The first run downloads the locked environment and generates a synthetic sample if the local library is empty. Later runs reuse both. Stop with Ctrl+C. The lockfile covers Apple Silicon and Linux x86-64. No Node installation, CDN, database or external image service is needed.
 
+To use a different local port, run `TESSERA_PORT=8771 pixi run start` and open [the alternate preview](http://127.0.0.1:8771/). Choose a free port from 1024 to 65535. Local join links and QR codes use that port. Behind the university gateway, `TESSERA_ORIGIN` remains the public HTTPS address.
+
 ## Browse and curate slides
 
 Tessera opens the first matching slide in slide ID order unless a link specifies a slide. If a link points to a missing slide or collection, choose a slide from the library. If a slide fails to open, use **Browse slides** to retry it or select another slide.
@@ -77,9 +79,23 @@ Refresh the library or open [case01](http://127.0.0.1:8770/?slide=case01). To pu
 
 Edit `config.toml`, restart Tessera and reload open tabs. Restarting ends live sessions and reloading clears private work. Export any PDFs first. Keep credentials and SSO configuration outside this file.
 
-- The server limits concurrent presentations, idle time in seconds and bytes per shared view. The session count applies to teachers presenting concurrently. It does not cap student numbers.
-- The browser reads only the viewer section from `/config.json`. Both timing values use milliseconds. Allow room for several heartbeats before expiry. Increasing the poll interval reduces requests and slows following.
-- The snapshot budget is per tab in MiB. The pixel limit applies to the long side of saved snapshots. Page size controls library results per page.
+Every setting is a whole number of at least 1 unless noted. The browser receives only the `[viewer]` section, through `/config.json`.
+
+| Setting | Default | Effect |
+| --- | ---: | --- |
+| `[server]` · `max_sessions` | 32 | Teachers presenting at the same time. It does not cap student numbers. |
+| `[server]` · `session_seconds` | 180 | Idle seconds before a presentation expires without presenter updates. The timeout in milliseconds must exceed `pollMs + heartbeatMs`. Allow room for several heartbeats. |
+| `[server]` · `max_view_bytes` | 2,000,000 | Largest shared view a presenter can send. |
+| `[server]` · `concurrency_limit` | 256 | Uvicorn limits concurrent connections or tasks. At the limit, requests can receive HTTP 503. Minimum 2. This does not measure student capacity. |
+| `[server]` · `tile_cache_seconds` | 0 | Zero disables HTTP storage. A positive value allows a private browser cache for slide descriptors and image tiles for that many seconds. |
+| `[viewer]` · `pollMs` | 1000 | Milliseconds between follower updates. A longer interval reduces requests and slows following. |
+| `[viewer]` · `heartbeatMs` | 5000 | Milliseconds between presenter updates when the view is unchanged. |
+| `[viewer]` · `snapshotMiB` | 64 | Per-tab budget for compressed saved-slide images. |
+| `[viewer]` · `snapshotPixels` | 2048 | Maximum length of the longer side of saved snapshots, in pixels. |
+| `[viewer]` · `pageSize` | 24 | Library results per page. |
+| `[viewer]` · `imageLoaderLimit` | 6 | Maximum concurrent image loads per OpenSeadragon viewer, including the separate viewer used to rebuild uncached PDF pages. |
+
+Keep the defaults until you test simultaneous slide changes with representative images. Lowering the image loader limit can reduce request bursts but may slow down zooming. See the [development note](_development.md) for a possible future routing change.
 
 ## Layout and checks
 
@@ -88,22 +104,22 @@ Edit `config.toml`, restart Tessera and reload open tabs. Restarting ends live s
 - `public/app.js` starts the viewer. Native JavaScript modules share the active slide, presentation and saved set through `state.js`. No bundler is required.
 - `public/deck.js` manages private drafts and snapshots. `session.js` handles live teaching and `export.js` builds PDFs.
 - `tools/` contains the optional example downloader and synthetic generator. `pixi run demo` regenerates the synthetic slide and resets its sample notes.
-- `pixi run test` exercises demo backups, library discovery, presentation permissions, isolation and expiry using temporary files.
-- `pixi run -e browser browser-test` tests startup, slide recovery, search, collection and organism filters, drawing, saved views, cache eviction, PDF page counts, private comments and independent presentations with temporary slides on a separate local port. It uses Playwright Chromium or installed Google Chrome. If neither is installed, run `pixi run -e browser playwright install chromium` once.
+- `pixi run test` exercises startup ports and limits, Host checks, served paths and cache headers, library discovery, presentation permissions, isolation, expiry and demo backups using temporary files.
+- `pixi run -e browser browser-test` tests startup, slide recovery, partial or malformed notes, search, collection and organism filters, drawing and pins, saved views, cache eviction, PDF page counts, private comments, the unsaved-work warning, independent presentations, and presenters stopping or reloading, with temporary slides on a separate local port. It uses Playwright Chromium or installed Google Chrome. If neither is installed, run `pixi run -e browser playwright install chromium` once.
 
 ## University hosting
 
 Tessera has no user accounts, login pages, uploads or database. All admitted users can read the entire published collection, including annotation JSON. Use a separate deployment if courses need different access. A Moodle link works directly. Cross-origin iframe embedding is disabled.
 
 1. Prepare slides offline with an administrator account. Copy the completed DZI, tile directory and optional notes to `public/slides/`. Publish the DZI last. Keep originals elsewhere. Remove any synthetic demo before publishing a real collection. The library is discovered on refresh.
-2. Install the locked environment with `pixi install --locked -e production`. Give the service account read access only to the project and slide tree. Use a read-only mount for the slides if possible. Keep Pixi's runtime cache separate. Run one instance with `TESSERA_ORIGIN=https://tessera.example.edu pixi run -e production serve`, substituting the actual external origin. This environment omits slide preparation and browser testing tools. The application binds only to 127.0.0.1:8770. An already provisioned environment can launch `python -B server.py` directly.
+2. Install the locked environment with `pixi install --locked -e production`. Give the service account read access only to the project and slide tree. Use a read-only mount for the slides if possible. Keep Pixi's runtime cache separate. Run one instance with `TESSERA_ORIGIN=https://tessera.example.edu pixi run -e production serve`, substituting the actual external origin. This environment omits slide preparation and browser testing tools. The application binds only to 127.0.0.1. The default port is 8770. If you set `TESSERA_PORT`, update the gateway upstream to match. An already provisioned environment can launch `python -B server.py` directly.
 3. Put the **entire site** behind campus HTTPS and SSO on a dedicated host. Forward every route to Tessera, preserve the public Host and Origin, and prevent direct access to the backend. Do not mount the public folder separately. Keep the loopback interface isolated from untrusted local processes.
 4. At the gateway, **strip all incoming X-Tessera-Presenter headers**. Permit POST on both `/live/` and `/live/{code}` only for instructors, setting `X-Tessera-Presenter: 1` from trusted university permissions. Forward the private `X-Session-Token` header unchanged and never log it. Other users only need GET and HEAD. Without this trusted signal presenting is denied. The local key is ignored in campus mode. The server trusts the gateway for identity and access.
 5. Apply timeouts, rate limits and a 2,000,000-byte request limit at the gateway. Do not log request bodies, presenter secrets or sensitive slide names. The viewer disables Uvicorn access logs. Browser PDF and JSON downloads remain on the device.
 
-Tessera sends `Cache-Control: private, no-store` for all content, including slide tiles, to avoid persistent HTTP caches on shared teaching computers. Keep the same policy at the gateway. Revisiting a slide can request tiles again.
+Keep `tile_cache_seconds = 0` on shared computers. With a positive value, only published DZI descriptors and JPEG or PNG tiles receive `Cache-Control: private, max-age=N`. A browser may reuse them after logout or after a slide has been replaced, until the cached response expires. Enable this only for approved material and devices. Notes, live sessions, library metadata, configuration and application files retain `private, no-store`. Preserve these headers at the gateway.
 
-Keep one worker because live sessions are in memory. The initial limits are 32 concurrent sessions, 500 pins of up to 2,000 characters, 1,000 strokes and 50,000 total points per snapshot. These are safeguards, not measured classroom capacity.
+Tessera explicitly starts one Uvicorn worker even if `WEB_CONCURRENCY` is set. Keep all live requests on the same instance because rooms are held in memory. The initial limits are 32 concurrent sessions, 500 pins of up to 2,000 characters, 1,000 strokes and 50,000 total points per snapshot. These are safeguards, not measured classroom capacity.
 
 ## Release checklist
 

@@ -1,3 +1,5 @@
+import os
+import runpy
 import tempfile
 import time
 import unittest
@@ -22,6 +24,53 @@ VIEW = dict(
 )
 
 
+class Startup(unittest.TestCase):
+    def launch(self, **env):
+        with patch.dict(os.environ, env, clear=True), patch(
+            "uvicorn.run"
+        ) as run, patch("builtins.print"):
+            module = runpy.run_path(server.__file__, run_name="__main__")
+        return module, run.call_args.kwargs
+
+    def test_port_and_worker(self):
+        module, options = self.launch(WEB_CONCURRENCY="4")
+        self.assertEqual(options["workers"], 1)
+        self.assertEqual(options["host"], "127.0.0.1")
+        self.assertEqual(options["port"], 8770)
+        self.assertEqual(
+            options["limit_concurrency"], module["SERVER"]["concurrency_limit"]
+        )
+        module, options = self.launch(TESSERA_PORT="8771")
+        self.assertEqual(options["port"], 8771)
+        self.assertEqual(module["ORIGIN"], "http://127.0.0.1:8771")
+        module, options = self.launch(
+            TESSERA_PORT="8772", TESSERA_ORIGIN="https://slides.example.edu"
+        )
+        self.assertEqual(options["port"], 8772)
+        self.assertEqual(module["ORIGIN"], "https://slides.example.edu")
+
+    def test_bad_port(self):
+        for port in ("0", "80", "1023", "08770", "65536", "-2", "abc", ""):
+            with self.subTest(port=port), self.assertRaisesRegex(
+                ValueError, "TESSERA_PORT"
+            ):
+                self.launch(TESSERA_PORT=port)
+
+    def test_limits(self):
+        for key, value in (
+            ("concurrency_limit", 1),
+            ("tile_cache_seconds", -1),
+            ("tile_cache_seconds", False),
+            ("imageLoaderLimit", 0),
+        ):
+            section = "viewer" if key == "imageLoaderLimit" else "server"
+            with self.subTest(key=key), patch.dict(
+                server.CONFIG, {section: {key: value}}
+            ):
+                with self.assertRaisesRegex(ValueError, key):
+                    server.settings(section, key)
+
+
 class Classroom(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -30,6 +79,7 @@ class Classroom(unittest.TestCase):
         self.enterContext(patch.object(server, "PUBLIC", root))
         self.enterContext(patch.object(server, "ORIGIN", server.LOCAL))
         self.enterContext(patch.object(server, "rooms", {}))
+        self.enterContext(patch.dict(server.SERVER, tile_cache_seconds=0))
         self.slides = root / "slides"
         self.slides.mkdir(parents=True)
         for name in ("a.dzi", "b.dzi", "a.json", "private.svs"):
@@ -61,6 +111,38 @@ class Classroom(unittest.TestCase):
         for path in ("a_files/%2e%2e/a.dzi", "a_files/0/0_0.svg", "A.dzi"):
             with self.subTest(path=path):
                 self.assertEqual(self.client.get("/slides/" + path).status_code, 404)
+
+    def test_optional_private_tile_cache(self):
+        server.SERVER["tile_cache_seconds"] = 3600
+        level = self.slides / "a_files" / "0"
+        level.mkdir(parents=True)
+        for ext in ("jpg", "jpeg", "png"):
+            (level / f"0_0.{ext}").touch()
+        for path in (
+            "a.dzi",
+            "a_files/0/0_0.jpg",
+            "a_files/0/0_0.jpeg",
+            "a_files/0/0_0.png",
+        ):
+            response = self.client.get("/slides/" + path)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.headers["cache-control"], "private, max-age=3600")
+
+        (server.PUBLIC / "index.html").touch()
+        room = self.client.post("/live/", json=VIEW, headers=self.headers)
+        self.assertIn("no-store", room.headers["cache-control"])
+        for path in (
+            "/",
+            "/slides/a.json",
+            "/config.json",
+            "/library.json",
+            "/live/" + room.json()["code"],
+            "/slides/missing.dzi",
+        ):
+            with self.subTest(path=path):
+                self.assertIn(
+                    "no-store", self.client.get(path).headers["cache-control"]
+                )
 
     def test_library(self):
         (self.slides / "link.dzi").symlink_to(self.slides / "a.dzi")
