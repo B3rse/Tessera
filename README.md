@@ -13,6 +13,8 @@ Open [Tessera](http://127.0.0.1:8770/). The first run downloads the locked envir
 
 ## Browse and curate slides
 
+Tessera opens the first matching slide in slide ID order unless a link specifies a slide. If a link points to a missing slide or collection, choose a slide from the library. If a slide fails to open, use **Browse slides** to retry it or select another slide.
+
 Select **Browse slides** or press **⌘ K** / **Ctrl K**. Search words match across the slide ID, title, organism, organ, stain, category and collections. Combine filters, switch between Grid and List, then select a result. Previous and Next step through that selection. Press Escape to cancel. To restore all slides, choose **Clear all** and select a slide. Up to 24 results appear per page. The viewer loads small level-7 JPEG tiles as previews only when browsing.
 
 Tessera uses [library.example.csv](library.example.csv) until you create a local `library.csv` in the project root. Copy the example, replace its rows with your own, and save as comma-separated UTF-8. Git ignores the local file. Back it up separately. Refresh Tessera after saving. Use one row per slide and keep the header unchanged.
@@ -87,7 +89,7 @@ Edit `config.toml`, restart Tessera and reload open tabs. Restarting ends live s
 - `public/deck.js` manages private drafts and snapshots. `session.js` handles live teaching and `export.js` builds PDFs.
 - `tools/` contains the optional example downloader and synthetic generator. `pixi run demo` regenerates the synthetic slide and resets its sample notes.
 - `pixi run test` exercises library discovery, presentation permissions, isolation and expiry using temporary files.
-- `pixi run -e browser browser-test` tests startup, search, collection and organism filters, drawing, saved views, cache eviction, PDF page counts, private comments and independent presentations with temporary slides on a separate local port. It uses Playwright Chromium or installed Google Chrome. If neither is installed, run `pixi run -e browser playwright install chromium` once.
+- `pixi run -e browser browser-test` tests startup, slide recovery, search, collection and organism filters, drawing, saved views, cache eviction, PDF page counts, private comments and independent presentations with temporary slides on a separate local port. It uses Playwright Chromium or installed Google Chrome. If neither is installed, run `pixi run -e browser playwright install chromium` once.
 
 ## University hosting
 

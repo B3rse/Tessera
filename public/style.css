@@ -4,6 +4,7 @@
   --tint: #fbe9ec;
   --line: #ded4d6;
   --ink: #302629;
+  --control-height: 36px;
   accent-color: var(--red);
 }
 * {
@@ -14,6 +15,117 @@ body {
   font: 15px/1.5 system-ui;
   color: var(--ink);
   background: #fcfcfa;
+}
+main {
+  display: grid;
+  grid-template-columns: 1fr 300px;
+  min-height: 0;
+}
+#view {
+  background: #edece9;
+  min-width: 0;
+}
+h2 {
+  font-size: 18px;
+  margin: 0 0 12px;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+  padding: 7px 13px;
+}
+button:hover,
+.active {
+  background: var(--tint);
+}
+.pin {
+  border: 2px solid white;
+  background: var(--red);
+  color: white;
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  box-shadow: 0 1px 6px #0005;
+}
+.pin:hover {
+  background: var(--dark-red);
+}
+small {
+  color: #665d60;
+}
+@media (max-width: 720px) {
+  :root {
+    --control-height: 44px;
+  }
+  main {
+    display: block;
+    height: auto;
+  }
+  #stage {
+    height: 56dvh;
+  }
+}
+#stage {
+  position: relative;
+  min-width: 0;
+}
+#view,
+#ink {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#ink {
+  pointer-events: none;
+  touch-action: none;
+}
+#ink.edit {
+  pointer-events: auto;
+  cursor: crosshair;
+}
+select,
+textarea {
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 6px;
+}
+textarea {
+  width: 100%;
+  resize: vertical;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+/* Shared controls */
+#browse,
+footer button,
+aside button,
+#savedSlides {
+  min-height: var(--control-height);
+  font-weight: 500;
+}
+#present,
+#doneCard,
+#pdf,
+#allPdf,
+button[aria-pressed='true'] {
+  background: var(--red);
+  color: white;
+  border-color: var(--red);
+}
+#present:hover,
+#doneCard:hover,
+#pdf:enabled:hover,
+#allPdf:enabled:hover {
+  background: var(--dark-red);
 }
 /* Library and slide navigation */
 header {
@@ -51,7 +163,6 @@ header strong svg {
   border-color: white;
   font-size: 14px;
   font-weight: 600;
-  min-height: 36px;
   padding: 6px 12px;
 }
 #browse svg {
@@ -129,94 +240,10 @@ header nav button:enabled:hover {
     justify-self: end;
     margin-block: 8px 4px;
   }
-  #browse {
-    min-height: 44px;
-  }
   header nav button {
     width: 42px;
     min-height: 42px;
   }
-}
-main {
-  display: grid;
-  grid-template-columns: 1fr 300px;
-  min-height: 0;
-}
-#view {
-  background: #edece9;
-  min-width: 0;
-}
-h2 {
-  font-size: 18px;
-  margin: 0 0 12px;
-}
-button {
-  font: inherit;
-  color: inherit;
-  background: white;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  cursor: pointer;
-  padding: 7px 13px;
-}
-button:hover,
-.active {
-  background: var(--tint);
-}
-.pin {
-  border: 2px solid white;
-  background: var(--red);
-  color: white;
-  border-radius: 50%;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  box-shadow: 0 1px 6px #0005;
-}
-.pin:hover {
-  background: var(--dark-red);
-}
-small {
-  color: #665d60;
-}
-@media (max-width: 720px) {
-  main {
-    display: block;
-    height: auto;
-  }
-  #stage {
-    height: 56dvh;
-  }
-}
-#stage {
-  position: relative;
-  min-width: 0;
-}
-#view,
-#ink {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-#ink {
-  pointer-events: none;
-  touch-action: none;
-}
-#ink.edit {
-  pointer-events: auto;
-  cursor: crosshair;
-}
-select,
-textarea {
-  font: inherit;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  padding: 6px;
-}
-textarea {
-  width: 100%;
-  resize: vertical;
 }
 /* Zoom and classroom controls */
 footer,
@@ -254,9 +281,7 @@ footer,
   margin-right: 4px;
 }
 footer button {
-  min-height: 36px;
   padding: 5px 13px;
-  font-weight: 500;
 }
 .zoomSteps button {
   width: 40px;
@@ -289,14 +314,6 @@ footer button {
 #state {
   font-size: 13px;
 }
-#present {
-  background: var(--red);
-  border-color: var(--red);
-  color: white;
-}
-#present:hover {
-  background: var(--dark-red);
-}
 #leave {
   color: var(--red);
 }
@@ -315,9 +332,6 @@ footer button {
 @media (max-width: 720px) {
   footer {
     padding: 12px 16px;
-  }
-  footer button {
-    min-height: 44px;
   }
   #nav,
   #session,
@@ -353,10 +367,6 @@ body.following #nav {
   }
 }
 
-button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
 /* Slide library */
 #library {
   --gutter: 20px;
@@ -506,11 +516,6 @@ button:disabled {
 }
 #rows {
   border-radius: 0 8px 8px 0;
-}
-.layouts [aria-pressed='true'] {
-  background: var(--red);
-  border-color: var(--red);
-  color: white;
 }
 #results {
   display: grid;
@@ -699,10 +704,6 @@ select {
     monospace;
   letter-spacing: 0.12em;
 }
-#doneCard {
-  background: var(--red);
-  color: white;
-}
 /* Slide controls */
 aside {
   overflow: auto;
@@ -759,12 +760,6 @@ aside small,
   height: 15px;
   margin: 0;
 }
-aside button,
-#savedSlides {
-  min-height: 36px;
-  font-weight: 500;
-  color: inherit;
-}
 aside button {
   padding: 5px 6px;
 }
@@ -794,6 +789,7 @@ aside button {
   text-decoration: underline;
 }
 #savedSlides {
+  color: inherit;
   min-width: 0;
   flex: 1;
   background-color: white;
@@ -811,18 +807,6 @@ aside button {
   color: var(--red);
   border-color: var(--red);
 }
-#pdf,
-#allPdf,
-#tools [aria-pressed='true'] {
-  background: var(--red);
-  color: white;
-  border-color: var(--red);
-}
-#allPdf:enabled:hover,
-#pdf:enabled:hover,
-#doneCard:hover {
-  background: var(--dark-red);
-}
 #list:empty {
   display: none;
 }
@@ -839,12 +823,6 @@ aside button {
   aside section:not([hidden]) {
     padding-block: 10px;
     gap: 6px;
-  }
-}
-@media (max-width: 720px) {
-  aside button,
-  #savedSlides {
-    min-height: 44px;
   }
 }
 :focus-visible {

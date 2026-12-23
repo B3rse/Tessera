@@ -12,14 +12,17 @@ const v = OpenSeadragon({
 });
 
 const active = {
-  slide: new URLSearchParams(location.search).get('slide'),
+  slide: null,
   atlas: null,
   pinsChanged: false,
   item: null,
   notes: [],
   strokes: [],
   adding: false,
-  ready: false,
+  pending: null,
+  get ready() {
+    return !!this.item && !this.pending;
+  },
 };
 const session = { sessionCode: '', presenter: null, personal: null };
 const deck = { drafts: new Map(), savedSlides: new Set(), exporting: false };

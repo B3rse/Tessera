@@ -137,6 +137,40 @@ class BrowserTests(unittest.TestCase):
             page.evaluate("async () => (await import('/deck.js')).snapshots.size"), 0
         )
 
+    def test_obsolete_collection_first_result(self):
+        page = self.new_page()
+        page.goto(server.ORIGIN + "/?collection=obsolete")
+        expect(page.locator("#library")).to_be_visible()
+        page.locator(".specimen").first.click()
+        expect(page.locator("#pdf")).to_be_enabled()
+        expect(page.locator("#present")).to_be_visible()
+        expect(page.locator("#position")).to_have_text("1 / 2")
+        self.assertNotIn("collection=", page.url)
+
+    def test_failed_slide_navigation(self):
+        page = self.open_viewer()
+        page.fill("#comment", "Keep this draft")
+        page.route("**/Liver.dzi", lambda route: route.fulfill(status=404), times=1)
+        page.click("#next")
+        expect(page.locator("#status")).to_contain_text("Cannot open slide")
+        expect(page.locator("#pdf")).to_be_disabled()
+        page.click("#previous")
+        expect(page.locator("#pdf")).to_be_enabled()
+        expect(page.locator("#comment")).to_have_value("Keep this draft")
+        page.click("#next")
+        expect(page.locator("#pdf")).to_be_enabled()
+        expect(page.locator("#title")).to_have_text("Liver")
+
+    def test_failed_initial_slide_retry(self):
+        page = self.new_page()
+        page.route("**/Kidney.dzi", lambda route: route.fulfill(status=404), times=1)
+        page.goto(server.ORIGIN)
+        expect(page.locator("#status")).to_contain_text("Cannot open slide")
+        page.click("#browse")
+        page.locator(".specimen").first.click()
+        expect(page.locator("#pdf")).to_be_enabled()
+        expect(page.locator("#title")).to_have_text("Kidney")
+
     def test_library_filters(self):
         page = self.open_viewer("?collection=teaching-set")
         page.click("#browse")
@@ -196,21 +230,34 @@ class BrowserTests(unittest.TestCase):
             )
             self.assertEqual(pages, count)
 
+    def start_class(self):
+        teacher = self.open_viewer()
+        teacher.fill("#comment", "Private")
+        teacher.once("dialog", lambda dialog: dialog.accept(server.KEY))
+        teacher.click("#present")
+        expect(teacher.locator("#qr")).to_be_visible()
+        code = teacher.inner_text("#joinCode")
+        teacher.click("#doneCard")
+        student = self.open_viewer("?session=" + code)
+        expect(student.locator("body.following")).to_have_count(1)
+        expect(student.locator("#comment")).to_have_value("")
+        return teacher, student
+
+    def test_failed_teacher_slide_restores_student_view(self):
+        teacher, student = self.start_class()
+        student.route("**/Liver.dzi", lambda route: route.fulfill(status=404), times=1)
+        teacher.click("#next")
+        expect(student.locator("#state")).to_contain_text("Following paused")
+        expect(student.locator("#pdf")).to_be_enabled()
+        expect(student.locator("#title")).to_have_text("Kidney")
+        student.click("#follow")
+        expect(student.locator("#title")).to_have_text("Liver")
+        expect(student.locator("#pdf")).to_be_enabled()
+        teacher.click("#present")
+
     def test_independent_presenters(self):
-        pairs = []
-        for _ in range(2):
-            teacher = self.open_viewer()
-            teacher.fill("#comment", "Private")
-            teacher.once("dialog", lambda dialog: dialog.accept(server.KEY))
-            teacher.click("#present")
-            expect(teacher.locator("#qr")).to_be_visible()
-            code = teacher.inner_text("#joinCode")
-            teacher.click("#doneCard")
-            student = self.open_viewer("?session=" + code)
-            expect(student.locator("body.following")).to_have_count(1)
-            expect(student.locator("#comment")).to_have_value("")
-            pairs.append((teacher, student))
-        (first, a), (second, b) = pairs
+        first, a = self.start_class()
+        second, b = self.start_class()
         first.click("#next")
         expect(a.locator("#title")).to_have_text("Liver")
         expect(b.locator("#title")).to_have_text("Kidney")
@@ -229,7 +276,7 @@ class BrowserTests(unittest.TestCase):
         expect(a.locator("#comment")).to_have_value("Student note")
         expect(b.locator("#comment")).to_have_value("")
         expect(first.locator("#comment")).to_have_value("")
-        for teacher, student in pairs:
+        for teacher, student in [(first, a), (second, b)]:
             teacher.click("#present")
             expect(student.locator("body.following")).to_have_count(0)
             expect(teacher.locator("#comment")).to_have_value("Private")

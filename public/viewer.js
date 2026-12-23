@@ -1,13 +1,13 @@
 import { v, el, active } from './state.js';
 import { paint, setTool, lines } from './drawing.js';
-import { catalogue, updateNavigation } from './library.js';
+import { slideTitle, updateNavigation } from './library.js';
 
-let pendingView = null;
-
-v.addHandler(
-  'open-failed',
-  () => (el('status').textContent = 'Cannot open slide'),
-);
+v.addHandler('open-failed', () => {
+  active.pending = null;
+  el('status').textContent =
+    'Cannot open slide. Choose another slide or retry.';
+  v.raiseEvent('slide-failed');
+});
 v.addHandler('open', async () => {
   active.item = v.world.getItemAt(0);
   const size = active.item.getContentSize();
@@ -38,9 +38,8 @@ v.addHandler('open', async () => {
     el('hint').textContent = 'Could not read notes file.';
   }
   el('pdf').disabled = false;
-  active.ready = true;
-  if (pendingView?.width) display(pendingView);
-  pendingView = null;
+  if (active.pending?.width) display(active.pending);
+  active.pending = null;
   v.raiseEvent('slide-ready');
 });
 function render() {
@@ -158,8 +157,8 @@ function display(s) {
 }
 function showView(view) {
   if (view.slide === active.slide && active.ready) return display(view);
-  pendingView = view;
-  active.ready = false;
+  active.item = null;
+  active.pending = view;
   v.raiseEvent('slide-changing', { slide: view.slide });
   el('pdf').disabled = true;
   el('credit').hidden = true;
@@ -167,9 +166,9 @@ function showView(view) {
   active.notes = [];
   active.strokes = [];
   lines.replaceChildren();
+  el('list').replaceChildren();
   active.slide = view.slide;
-  el('title').textContent =
-    catalogue.find((row) => row.id === active.slide)?.title || active.slide;
+  el('title').textContent = slideTitle(active.slide);
   el('status').textContent = 'Opening…';
   updateNavigation();
   v.open('slides/' + active.slide + '.dzi');

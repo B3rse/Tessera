@@ -5,17 +5,14 @@ async function start() {
     const response = await fetch('config.json');
     if (!response.ok) throw Error();
     const settings = await response.json();
-    for (const key of [
-      'pageSize',
-      'pollMs',
-      'heartbeatMs',
-      'snapshotMiB',
-      'snapshotPixels',
-    ]) {
-      if (!Number.isSafeInteger(settings[key]) || settings[key] <= 0)
-        throw Error();
-      config[key] = settings[key];
-    }
+    // The server validates the exact keys and limits in config.toml.
+    if (
+      !settings ||
+      settings.constructor !== Object ||
+      !Object.keys(settings).length
+    )
+      throw Error();
+    Object.assign(config, settings);
     Object.freeze(config);
   } catch {
     el('status').textContent = 'Cannot load configuration. Reload to retry.';

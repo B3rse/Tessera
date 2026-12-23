@@ -1,5 +1,5 @@
 import { el, deck, active, session, config, v } from './state.js';
-import { catalogue, matches, choose } from './library.js';
+import { slideTitle, choose } from './library.js';
 import { snapshot, showView } from './viewer.js';
 import { historyStack, setTool, lines } from './drawing.js';
 import { capture } from './capture.js';
@@ -25,12 +25,11 @@ function renderDeck() {
     list.replaceChildren();
     return;
   }
-  const titles = new Map(catalogue.map((row) => [row.id, row.title]));
   const placeholder = new Option('Go to saved slide', '');
   placeholder.disabled = true;
   list.replaceChildren(placeholder);
   for (const [i, id] of ids.entries()) {
-    const option = new Option(i + 1 + '. ' + (titles.get(id) || id), id);
+    const option = new Option(i + 1 + '. ' + slideTitle(id), id);
     option.title = id;
     list.add(option);
   }
@@ -56,8 +55,7 @@ function openSaved(id) {
     renderDeck();
     return;
   }
-  if (!matches.some((row) => row.id === id)) el('reset').click();
-  choose({ id });
+  choose(id);
 }
 el('savedSlides').onchange = (event) => openSaved(event.target.value);
 
@@ -101,13 +99,14 @@ function draftState() {
 }
 
 v.addHandler('slide-selected', ({ id }) => {
-  if (active.pinsChanged || historyStack.length || el('comment').value)
-    deck.savedSlides.add(active.slide);
-  if (
-    !deck.drafts.get(active.slide)?.frozen &&
-    (session.presenter || deck.savedSlides.has(active.slide))
-  ) {
-    storeDraft(draftState());
+  if (active.ready) {
+    if (active.pinsChanged || historyStack.length || el('comment').value)
+      deck.savedSlides.add(active.slide);
+    if (
+      !deck.drafts.get(active.slide)?.frozen &&
+      (session.presenter || deck.savedSlides.has(active.slide))
+    )
+      storeDraft(draftState());
   }
   const draft = deck.drafts.get(id);
   if (draft) draft.frozen = false;

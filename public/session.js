@@ -32,7 +32,9 @@ function controls() {
       ? 'Resume following'
       : 'Join session';
   el('leave').hidden = !session.sessionCode || !!session.presenter;
-  for (const id of ['stage', 'edits', 'nav', 'browse', 'previous', 'next'])
+  for (const id of ['browse', 'previous', 'next'])
+    el(id).inert = !!session.personal || !!active.pending;
+  for (const id of ['stage', 'edits', 'nav'])
     el(id).inert = !!session.personal || !active.ready;
   v.setMouseNavEnabled(!session.personal);
   document.body.classList.toggle('following', !!session.personal);
@@ -46,11 +48,16 @@ v.addHandler('slide-changing', ({ slide }) => {
   controls();
 });
 
-let initial = true;
-v.addHandler('slide-ready', () => {
-  controls();
-  if (!initial) return;
-  initial = false;
+v.addHandler('slide-failed', () => {
+  if (session.personal) {
+    pause();
+    state('Teacher slide unavailable. Following paused.');
+  } else controls();
+});
+
+v.addHandler('slide-ready', controls);
+v.addOnceHandler('slide-ready', () => {
+  el('session').hidden = false;
   const code = new URLSearchParams(location.search).get('session');
   if (code) join(code);
 });
@@ -118,7 +125,7 @@ async function post(data, key, token = '') {
 }
 
 el('present').onclick = async () => {
-  if (!active.ready || busy || session.personal) return;
+  if (busy || session.personal || (!active.ready && !session.presenter)) return;
   busy = true;
   try {
     if (session.presenter) {

@@ -5,6 +5,9 @@ const library = el('library');
 const fields = ['organism', 'organ', 'stain', 'category'];
 const filters = ['collection', ...fields];
 const pageSize = config.pageSize;
+const titles = new Map();
+const slideTitle = (id) => titles.get(id) || id;
+let positions = new Map();
 let catalogue = [],
   matches = [],
   page = 0;
@@ -12,17 +15,19 @@ const slug = (name) => name.toLowerCase().trim().replace(/\s+/g, '-');
 
 function filterSlides() {
   const words = el('query').value.toLowerCase().trim().split(/\s+/);
+  const selected = filters
+    .map((key) => [key, el(key).value])
+    .filter(([, value]) => value);
   matches = catalogue.filter(
     (row) =>
       words.every((word) => row.search.includes(word)) &&
-      filters.every(
-        (key) =>
-          !el(key).value ||
-          (key === 'collection'
-            ? row.collection.includes(el(key).value)
-            : row[key] === el(key).value),
+      selected.every(([key, value]) =>
+        key === 'collection'
+          ? row.collection.includes(value)
+          : row[key] === value,
       ),
   );
+  positions = new Map(matches.map((row, index) => [row.id, index]));
   page = 0;
   renderResults();
 }
@@ -67,16 +72,18 @@ function renderResults() {
     collection.className = 'slideCollection';
     collection.textContent = row.collection.join(' · ');
     card.append(image, title, detail, collection, code);
-    card.onclick = () => choose(row);
+    card.onclick = () => choose(row.id);
     results.append(card);
   }
   results.scrollTop = 0;
 }
 
-function choose(row) {
-  if (session.personal || (!active.ready && active.item)) return;
+function choose(id) {
+  if (session.personal || active.pending) return;
+  // A saved slide may be outside the current library filters.
+  if (!positions.has(id)) el('reset').click();
   const url = new URL(location.pathname, location.origin);
-  url.searchParams.set('slide', row.id);
+  url.searchParams.set('slide', id);
   if (el('collection').value)
     url.searchParams.set('collection', slug(el('collection').value));
   const options = new URLSearchParams();
@@ -87,18 +94,18 @@ function choose(row) {
   url.hash = options.toString();
   history.replaceState(null, '', url);
   library.close();
-  if (row.id === active.slide) updateNavigation();
-  else v.raiseEvent('slide-selected', { id: row.id });
+  if (active.ready && id === active.slide) updateNavigation();
+  else v.raiseEvent('slide-selected', { id });
 }
 
 function updateNavigation() {
-  const index = matches.findIndex((row) => row.id === active.slide);
+  const index = positions.get(active.slide) ?? -1;
   el('position').textContent =
     index < 0 ? '—' : index + 1 + ' / ' + matches.length;
   el('previous').disabled = index <= 0;
   el('next').disabled = index < 0 || index + 1 >= matches.length;
-  el('previous').onclick = () => choose(matches[index - 1]);
-  el('next').onclick = () => choose(matches[index + 1]);
+  el('previous').onclick = () => choose(matches[index - 1].id);
+  el('next').onclick = () => choose(matches[index + 1].id);
 }
 
 function layout(list) {
@@ -130,7 +137,9 @@ async function openLibrary() {
     return;
   }
   for (const row of catalogue) {
-    row.title ||= row.id.replaceAll('-', ' ');
+    row.title ||=
+      row.id === 'demo' ? 'Synthetic sample' : row.id.replaceAll('-', ' ');
+    titles.set(row.id, row.title);
     row.collection ||= [];
     row.search = [
       row.id,
@@ -150,38 +159,22 @@ async function openLibrary() {
     el(key).onchange = filterSlides;
   }
   const valid = restoreFilters();
-  if (
-    !active.slide ||
-    (active.slide === 'demo' &&
-      !catalogue.some((row) => row.id === active.slide))
-  ) {
-    active.slide = (
-      matches.find((row) => row.id === 'Normal-kidney') || matches[0]
-    )?.id;
-  }
-  const row = matches.find((row) => row.id === active.slide);
-  if (!valid || !row) {
+  const requested = new URLSearchParams(location.search).get('slide');
+  const id = requested || matches[0]?.id;
+  if (!valid || !positions.has(id)) {
     el('status').textContent = !valid
       ? 'Collection unavailable'
       : 'Slide unavailable';
     el('browse').click();
     return;
   }
-  el('title').textContent =
-    active.slide === 'demo' ? 'Synthetic sample' : row.title;
-
-  el('session').hidden = false;
-  updateNavigation();
-  v.open('slides/' + active.slide + '.dzi');
+  v.raiseEvent('slide-selected', { id });
 }
 
 el('browse').onclick = () => {
   if (session.personal) return;
   if (!library.open) library.showModal();
-  page = Math.max(
-    0,
-    Math.floor(matches.findIndex((r) => r.id === active.slide) / pageSize),
-  );
+  page = Math.floor((positions.get(active.slide) ?? 0) / pageSize);
   renderResults();
   el('results')
     .querySelector('[aria-current=true]')
@@ -193,7 +186,7 @@ el('close').onclick = () => library.close();
 library.onclose = restoreFilters;
 el('query').oninput = filterSlides;
 el('query').onkeydown = (event) => {
-  if (event.key === 'Enter' && matches.length) choose(matches[0]);
+  if (event.key === 'Enter' && matches.length) choose(matches[0].id);
 };
 el('reset').onclick = () => {
   for (const key of [...filters, 'query']) el(key).value = '';
@@ -226,11 +219,4 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
-export {
-  catalogue,
-  matches,
-  choose,
-  updateNavigation,
-  restoreFilters,
-  openLibrary,
-};
+export { slideTitle, choose, updateNavigation, restoreFilters, openLibrary };
