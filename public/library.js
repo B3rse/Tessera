@@ -2,7 +2,8 @@ import { el, config, active, session, v } from './state.js';
 
 // The URL carries the selected slide and collection. Other filters stay in the fragment.
 const library = el('library');
-const filters = ['collection', 'organ', 'stain', 'category'];
+const fields = ['organism', 'organ', 'stain', 'category'];
+const filters = ['collection', ...fields];
 const pageSize = config.pageSize;
 let catalogue = [],
   matches = [],
@@ -56,12 +57,16 @@ function renderResults() {
     const title = document.createElement('b');
     title.textContent = row.title;
     const detail = document.createElement('small');
-    detail.textContent = [row.organ, row.stain, row.category]
+    detail.textContent = fields
+      .map((key) => row[key])
       .filter(Boolean)
       .join(' · ');
     const code = document.createElement('small');
     code.textContent = row.id;
-    card.append(image, title, detail, code);
+    const collection = document.createElement('small');
+    collection.className = 'slideCollection';
+    collection.textContent = row.collection.join(' · ');
+    card.append(image, title, detail, collection, code);
     card.onclick = () => choose(row);
     results.append(card);
   }
@@ -75,7 +80,7 @@ function choose(row) {
   if (el('collection').value)
     url.searchParams.set('collection', slug(el('collection').value));
   const options = new URLSearchParams();
-  for (const key of ['query', 'organ', 'stain', 'category']) {
+  for (const key of ['query', ...fields]) {
     if (el(key).value) options.set(key, el(key).value);
   }
   if (el('results').classList.contains('rows')) options.set('layout', 'list');
@@ -109,7 +114,7 @@ function restoreFilters() {
     (o) => slug(o.value) === slug(collection || ''),
   );
   el('collection').value = selected?.value || '';
-  for (const key of ['query', 'organ', 'stain', 'category'])
+  for (const key of ['query', ...fields])
     el(key).value = options.get(key) || '';
   layout(options.get('layout') === 'list');
   filterSlides();
@@ -130,9 +135,7 @@ async function openLibrary() {
     row.search = [
       row.id,
       row.title,
-      row.organ,
-      row.stain,
-      row.category,
+      ...fields.map((key) => row[key]),
       ...row.collection,
     ]
       .join(' ')

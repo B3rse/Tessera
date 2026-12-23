@@ -73,6 +73,8 @@ class Classroom(unittest.TestCase):
         self.assertEqual(rows[0]["title"], "Kidney, normal")
         self.assertNotIn("private", rows[0])
         self.assertEqual(self.client.get("/library.csv").status_code, 404)
+        self.assertEqual(rows[0]["organism"], "")
+
     def test_read_only(self):
         for method in ("POST", "PUT", "DELETE"):
             r = self.client.request(

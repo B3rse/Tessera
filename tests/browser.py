@@ -22,6 +22,11 @@ def sample_library(root):
         target = public / asset
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(server.PUBLIC / asset, target)
+    (root / "library.csv").write_text(
+        "id,organism,organ,collections\n"
+        "Kidney,Human,Kidney,Teaching set|Human atlas\n"
+        "Liver,Mouse,Liver,Teaching set\n"
+    )
     slides = public / "slides"
     slides.mkdir()
     for name in ("Kidney", "Liver"):
@@ -131,6 +136,30 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(
             page.evaluate("async () => (await import('/deck.js')).snapshots.size"), 0
         )
+
+    def test_library_filters(self):
+        page = self.open_viewer("?collection=teaching-set")
+        page.click("#browse")
+        expect(page.locator("#collection")).to_have_value("Teaching set")
+        page.select_option("#organism", "Mouse")
+        expect(page.locator(".specimen")).to_have_count(1)
+        expect(page.locator(".specimen")).to_contain_text("Liver")
+        page.select_option("#collection", "Human atlas")
+        expect(page.locator(".specimen")).to_have_count(0)
+        page.click("#reset")
+        expect(page.locator(".specimen")).to_have_count(2)
+        page.fill("#query", "human kidney")
+        expect(page.locator(".specimen")).to_have_count(1)
+        page.fill("#query", "")
+        page.select_option("#organism", "Mouse")
+        page.click("#rows")
+        page.click(".specimen")
+        page.reload()
+        expect(page.locator("#title")).to_have_text("Liver")
+        expect(page.locator("#position")).to_have_text("1 / 1")
+        page.click("#browse")
+        expect(page.locator("#organism")).to_have_value("Mouse")
+        expect(page.locator("#rows")).to_have_attribute("aria-pressed", "true")
 
     def test_library_drawing_and_pdf(self):
         page = self.open_viewer()

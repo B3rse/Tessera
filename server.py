@@ -127,7 +127,7 @@ def read_catalogue():
             for row in csv.DictReader(file):
                 fields = {
                     k: (row.get(k) or "").strip()
-                    for k in ("title", "organ", "stain", "category")
+                    for k in ("title", "organism", "organ", "stain", "category")
                 }
                 fields["collection"] = [
                     c.strip()

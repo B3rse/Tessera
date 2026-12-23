@@ -13,7 +13,7 @@ Open [Tessera](http://127.0.0.1:8770/). The first run downloads the locked envir
 
 ## Browse and curate slides
 
-Select **Browse slides** or press **⌘ K** / **Ctrl K**. Search words match across the slide ID, title, organ, stain, category and collections. Combine filters, switch between Grid and List, then select a result. Previous and Next step through that selection. Press Escape to cancel. To restore all slides, clear filters and select a slide. Up to 24 results appear per page. The viewer loads small level-7 JPEG tiles as previews only when browsing.
+Select **Browse slides** or press **⌘ K** / **Ctrl K**. Search words match across the slide ID, title, organism, organ, stain, category and collections. Combine filters, switch between Grid and List, then select a result. Previous and Next step through that selection. Press Escape to cancel. To restore all slides, choose **Clear all** and select a slide. Up to 24 results appear per page. The viewer loads small level-7 JPEG tiles as previews only when browsing.
 
 Tessera uses [library.example.csv](library.example.csv) until you create a local `library.csv` in the project root. Copy the example, replace its rows with your own, and save as comma-separated UTF-8. Git ignores the local file. Back it up separately. Refresh Tessera after saving. Use one row per slide and keep the header unchanged.
 
@@ -21,12 +21,15 @@ Tessera uses [library.example.csv](library.example.csv) until you create a local
 | --- | --- |
 | id | Exact DZI filename without the extension, including case |
 | title | Student-facing title or neutral case number |
+| organism | Optional species label, such as `Human` or `Mouse`. Older catalogues without this column still work. |
 | organ, stain, category | Optional searchable fields |
-| collections | One or more names separated by a vertical bar, such as `Digestive system\|Endocrine system` |
+| collections | Slide sets or sources separated by a vertical bar, such as `Human Protein Atlas\|First-year teaching` |
 
-Only files actually present in the slide folder appear. Files missing from the CSV use their ID as the title. All fields and slide IDs are visible to admitted users. Use neutral file names and metadata for assessments.
+Only files actually present in the slide folder appear. Files missing from the CSV use their ID as the title. All listed fields and slide IDs are visible to admitted users. Use neutral file names and metadata for assessments.
 
-Choose a collection and use **Copy collection link** for Moodle. For example, [Digestive system](http://127.0.0.1:8770/?collection=digestive-system) opens that collection on the local server. The link includes the collection only. Use distinct collection names after converting spaces to hyphens and lowercasing. These filters do not restrict access.
+The 11 example entries belong to **Human Protein Atlas** and have **Human** as their organism. If you shared links to the old example collections by body system, replace those links. Your local `library.csv` still defines its own collections.
+
+Choose a collection and use **Copy collection link** for Moodle. For example, [Human Protein Atlas](http://127.0.0.1:8770/?collection=human-protein-atlas) opens that collection on the local server. The link includes the collection only. Use distinct collection names after converting spaces to hyphens and lowercasing. These filters do not restrict access.
 
 ## Optional real tissue samples
 
@@ -44,7 +47,7 @@ Everyone can use **Session slides**. Choose **Save slide** for each field of int
 
 While following, **Save slide** freezes the visible teacher view with your own private comments. Saving the same specimen again asks before replacing the snapshot. Choose **Explore independently** to open saved slides and annotate them yourself. The student set stays in that tab after the presentation ends. **Clear set** removes the saved entries and keeps the current view open. Reloading or closing the tab discards temporary work.
 
-**Download set PDF** makes one page per saved slide, including the saved field, visible drawings, in-frame pin descriptions, source credit and your comments. Long notes extend the page vertically. **Download PDF** exports just the active view. Both run locally. Wait for the field to sharpen before saving. Tessera keeps a JPEG of the visible field and overlays in the tab, up to 2,048 pixels on the long side at the available display resolution. The 64 MiB budget applies to compressed images across sets in that tab. Decoded images, annotations, undo history, viewer tiles and PDF generation use additional memory.
+Under **Download PDF**, choose **Saved set** to create one page per saved slide, including the saved field, visible drawings, in-frame pin descriptions, source credit and your comments. Long notes extend the page vertically. **Current slide** exports just the active view. Both run locally. Wait for the field to sharpen before saving. Tessera keeps a JPEG of the visible field and overlays in the tab, up to 2,048 pixels on the long side at the available display resolution. The 64 MiB budget applies to compressed images across sets in that tab. Decoded images, annotations, undo history, viewer tiles and PDF generation use additional memory.
 
 Set export uses cached fields and the current canvas for the active editable slide. Missing, evicted or incompletely loaded views may need a connection to reconstruct the field. Eviction removes the oldest snapshots first and keeps the slide records. Clear set releases that set’s snapshots. No snapshots are uploaded or written to browser storage. Normal navigation and following a presentation still require the server.
 
@@ -84,7 +87,7 @@ Edit `config.toml`, restart Tessera and reload open tabs. Restarting ends live s
 - `public/deck.js` manages private drafts and snapshots. `session.js` handles live teaching and `export.js` builds PDFs.
 - `tools/` contains the optional example downloader and synthetic generator. `pixi run demo` regenerates the synthetic slide and resets its sample notes.
 - `pixi run test` exercises library discovery, presentation permissions, isolation and expiry using temporary files.
-- `pixi run -e browser browser-test` tests startup, search, drawing, saved views, cache eviction, PDF page counts, private comments and independent presentations with temporary slides on a separate local port. It uses Playwright Chromium or installed Google Chrome. If neither is installed, run `pixi run -e browser playwright install chromium` once.
+- `pixi run -e browser browser-test` tests startup, search, collection and organism filters, drawing, saved views, cache eviction, PDF page counts, private comments and independent presentations with temporary slides on a separate local port. It uses Playwright Chromium or installed Google Chrome. If neither is installed, run `pixi run -e browser playwright install chromium` once.
 
 ## University hosting
 

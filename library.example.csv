@@ -1,12 +1,12 @@
-id,title,organ,stain,category,collections
-Normal-anal-skin,Normal anal skin,Anal skin,H&E,Normal,Normal histology|Integumentary system
-Normal-colon,Normal colon,Colon,H&E,Normal,Normal histology|Digestive system
-Normal-kidney,Normal kidney,Kidney,H&E,Normal,Normal histology|Urinary system
-Normal-kidney-HD,Normal kidney (HD),Kidney,H&E,Normal,Normal histology|Urinary system
-Normal-liver,Normal liver,Liver,H&E,Normal,Normal histology|Digestive system
-Normal-lung,Normal lung,Lung,H&E,Normal,Normal histology|Respiratory system
-Normal-pancreas,Normal pancreas,Pancreas,H&E,Normal,Normal histology|Digestive system|Endocrine system
-Normal-spleen,Normal spleen,Spleen,H&E,Normal,Normal histology|Lymphatic system
-Normal-stomach,Normal stomach,Stomach,H&E,Normal,Normal histology|Digestive system
-Normal-testis,Normal testis,Testis,H&E,Normal,Normal histology|Reproductive system
-Normal-thyroid-gland,Normal thyroid gland,Thyroid gland,H&E,Normal,Normal histology|Endocrine system
+id,title,organism,organ,stain,category,collections
+Normal-anal-skin,Normal anal skin,Human,Anal skin,H&E,Normal,Human Protein Atlas
+Normal-colon,Normal colon,Human,Colon,H&E,Normal,Human Protein Atlas
+Normal-kidney,Normal kidney,Human,Kidney,H&E,Normal,Human Protein Atlas
+Normal-kidney-HD,Normal kidney (HD),Human,Kidney,H&E,Normal,Human Protein Atlas
+Normal-liver,Normal liver,Human,Liver,H&E,Normal,Human Protein Atlas
+Normal-lung,Normal lung,Human,Lung,H&E,Normal,Human Protein Atlas
+Normal-pancreas,Normal pancreas,Human,Pancreas,H&E,Normal,Human Protein Atlas
+Normal-spleen,Normal spleen,Human,Spleen,H&E,Normal,Human Protein Atlas
+Normal-stomach,Normal stomach,Human,Stomach,H&E,Normal,Human Protein Atlas
+Normal-testis,Normal testis,Human,Testis,H&E,Normal,Human Protein Atlas
+Normal-thyroid-gland,Normal thyroid gland,Human,Thyroid gland,H&E,Normal,Human Protein Atlas

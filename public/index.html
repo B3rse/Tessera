@@ -59,36 +59,75 @@
     </header>
     <dialog id="library" aria-labelledby="library-title">
       <div class="library-head">
-        <h2 id="library-title">Slide library</h2>
+        <h2 id="library-title">
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5" />
+          </svg>
+          Slide library
+        </h2>
         <button id="close" aria-label="Close library">×</button>
       </div>
-      <input
-        id="query"
-        type="search"
-        aria-label="Search slides"
-        placeholder="Search title, organ, stain, collection or slide ID"
-        autofocus
-      />
-      <div id="filters">
-        <select id="collection" aria-label="Collection">
-          <option value="">All collections</option>
-        </select>
-        <select id="organ" aria-label="Organ">
-          <option value="">All organs</option>
-        </select>
-        <select id="stain" aria-label="Stain">
-          <option value="">All stains</option>
-        </select>
-        <select id="category" aria-label="Category">
-          <option value="">All categories</option>
-        </select>
-        <button id="reset">Clear</button>
+      <div class="library-search">
+        <label>
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <circle cx="10" cy="10" r="7" />
+            <path d="m15 15 6 6" />
+          </svg>
+          <input
+            id="query"
+            type="search"
+            aria-label="Search slides"
+            placeholder="Search slides"
+            title="Search by title, ID, collection, organism, organ, stain or category"
+            autofocus
+          />
+        </label>
+        <button id="reset">Clear all</button>
       </div>
-      <div class="library-head">
+      <div id="filters">
+        <label
+          >Collection<select id="collection">
+            <option value="">All collections</option>
+          </select></label
+        >
+        <label
+          >Organism<select id="organism">
+            <option value="">All organisms</option>
+          </select></label
+        >
+        <label
+          >Organ<select id="organ">
+            <option value="">All organs</option>
+          </select></label
+        >
+        <label
+          >Stain<select id="stain">
+            <option value="">All stains</option>
+          </select></label
+        >
+        <label
+          >Category<select id="category">
+            <option value="">All categories</option>
+          </select></label
+        >
+      </div>
+      <div class="library-toolbar">
         <span id="count" role="status"></span>
         <button id="share" hidden>Copy collection link</button>
-        <button id="grid" aria-pressed="true">Grid</button>
-        <button id="rows" aria-pressed="false">List</button>
+        <div class="layouts" role="group" aria-label="Library view">
+          <button id="grid" aria-pressed="true">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path
+                d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"
+              /></svg
+            >Grid
+          </button>
+          <button id="rows" aria-pressed="false">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M3 5h2m4 0h12M3 12h2m4 0h12M3 19h2m4 0h12" /></svg
+            >List
+          </button>
+        </div>
       </div>
       <div id="results"></div>
       <div id="pages" hidden>
