@@ -656,17 +656,23 @@ aside button {
   color: var(--red);
   border-color: var(--red);
 }
+#list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 36px;
+  gap: 6px;
+}
 #list:empty {
   display: none;
 }
-#list button {
-  width: 100%;
+#list .note {
   text-align: left;
   padding-inline: 10px;
   overflow-wrap: anywhere;
 }
-#list button + button {
-  margin-top: 6px;
+#list .removePin {
+  padding: 0;
+  color: var(--red);
+  font-size: 20px;
 }
 :focus-visible {
   outline: 2px solid var(--red);

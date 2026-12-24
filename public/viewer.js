@@ -55,12 +55,18 @@ v.addHandler('open', async () => {
   active.pending = null;
   v.raiseEvent('slide-ready');
 });
+function pinsChanged() {
+  active.pinsChanged = true;
+  render();
+}
+
 function render() {
   v.clearOverlays();
   el('list').replaceChildren();
   active.notes.forEach(({ x, y, text }, i) => {
     const point = active.item.imageToViewportCoordinates(x, y);
     const row = document.createElement('button');
+    row.className = 'note';
     row.textContent = i + 1 + '. ' + text;
     row.onclick = () => {
       v.viewport.zoomTo(
@@ -71,11 +77,21 @@ function render() {
       );
       v.viewport.panTo(point);
       el('list')
-        .querySelectorAll('button')
+        .querySelectorAll('.note')
         .forEach((b) => b.classList.toggle('active', b === row));
       row.scrollIntoView({ block: 'nearest' });
     };
-    el('list').append(row);
+    const remove = document.createElement('button');
+    remove.className = 'removePin';
+    remove.textContent = '×';
+    remove.title = 'Remove pin ' + (i + 1);
+    remove.setAttribute('aria-label', remove.title);
+    remove.onclick = () => {
+      if (!confirm('Remove pin ' + (i + 1) + ' and its note?')) return;
+      active.notes.splice(i, 1);
+      pinsChanged();
+    };
+    el('list').append(row, remove);
     if (el('show').checked) {
       const pin = document.createElement('button');
       pin.className = 'pin';
@@ -106,32 +122,11 @@ v.addHandler('canvas-click', (e) => {
   const text = prompt('Teaching note')?.trim();
   setTool('pan');
   if (text) {
-    active.pinsChanged = true;
     active.notes.push({ x: Math.floor(p.x), y: Math.floor(p.y), text });
     el('show').checked = true;
-    render();
+    pinsChanged();
   }
 });
-el('save').onclick = () => {
-  const a = document.createElement('a');
-  a.download = active.slide + '.json';
-  a.href = URL.createObjectURL(
-    new Blob(
-      [
-        JSON.stringify({
-          pins: active.notes,
-          strokes: active.strokes,
-          atlas: active.atlas,
-        }),
-      ],
-      {
-        type: 'application/json',
-      },
-    ),
-  );
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-};
 
 function snapshot() {
   const { x, y, width, height } = v.viewport.getBounds(true);

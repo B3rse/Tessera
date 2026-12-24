@@ -51,7 +51,13 @@ Everyone can use **Session slides**. Choose **Save slide** for each field of int
 
 While following, **Save slide** freezes the visible teacher view with your own private comments. Saving the same specimen again asks before replacing the snapshot. Choose **Explore independently** to open saved slides and annotate them yourself. The student set stays in that tab after the presentation ends. **Clear set** removes the saved entries and keeps the current view open. Reloading or closing the tab discards temporary work. Tessera requests a browser warning when you have work in progress or are presenting. Some browsers may skip it, so export before leaving.
 
-Under **Download PDF**, choose **Saved set** to create one page per saved slide, including the saved field, visible drawings, in-frame pin descriptions, source credit and your comments. Long notes extend the page vertically. **Current slide** exports just the active view. Both run locally. Wait for the field to sharpen before saving. Tessera keeps a JPEG of the visible field and overlays in the tab, up to 2,048 pixels on the long side at the available display resolution. The 64 MiB budget applies to compressed images across sets in that tab. Decoded images, annotations, undo history, viewer tiles and PDF generation use additional memory.
+Under **Teaching notes**, choose **×** beside a note and confirm to remove both the pin and its text. Remaining pins are renumbered. This leaves the original slide files unchanged.
+
+When downloading a PDF or exporting notes, accept the suggested filename or enter your own. Tessera adds the file extension automatically. Cancel skips the download.
+
+**Export notes** downloads the slide’s pins and drawings as JSON, including hidden annotations. Your personal comments stay out of this file.
+
+Under **Download PDF**, choose **Current slide** for the active view without saving it first, or **Saved set** for one page per saved slide. Both PDFs include visible drawings, in-frame pin descriptions, source credit and your latest comments. Long notes extend the page vertically. Both exports run locally. Wait for the field to sharpen before saving. Tessera keeps a JPEG of the visible field and overlays in the tab, up to 2,048 pixels on the long side at the available display resolution. The 64 MiB budget applies to compressed images across sets in that tab. Decoded images, annotations, undo history, viewer tiles and PDF generation use additional memory.
 
 Set export uses cached fields and the current canvas for the active editable slide. Missing, evicted or incompletely loaded views may need a connection to reconstruct the field. Eviction removes the oldest snapshots first and keeps the slide records. Clear set releases that set’s snapshots. No snapshots are uploaded or written to browser storage. Normal navigation and following a presentation still require the server.
 
@@ -73,7 +79,7 @@ Keep original files outside the repository. Use a de-identified sample supported
 pixi run vips dzsave "/path/to/sample.svs" public/slides/case01 --tile-size 256 --overlap 0 --suffix ".jpg[Q=88]" --strip
 ```
 
-Refresh the library or open [case01](http://127.0.0.1:8770/?slide=case01). To publish annotations, place the exported `case01.json` beside `case01.dzi`. The JSON can contain `pins`, `strokes` or both. A plain array of pins also works. The tiles, DZI and annotations under `public/slides/` are ignored by Git. Only the listed application assets and matched DZI, JSON and tile paths are served. Avoid symlinks. Inspect the converted pixels and files before sharing. Hidden annotations are not an access control mechanism.
+Refresh the library or open [case01](http://127.0.0.1:8770/?slide=case01). To publish annotations, rename the exported JSON to match the slide if needed and place `case01.json` beside `case01.dzi`. The JSON can contain `pins`, `strokes` or both. A plain array of pins also works. The tiles, DZI and annotations under `public/slides/` are ignored by Git. Only the listed application assets and matched DZI, JSON and tile paths are served. Avoid symlinks. Inspect the converted pixels and files before sharing. Hidden annotations are not an access control mechanism.
 
 ## Configuration
 

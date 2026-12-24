@@ -172,8 +172,39 @@ async function addPage(pdf, draft, { canvas, labels }, total) {
   }
 }
 
+function downloadName(base, extension) {
+  const input = prompt('File name (' + extension + ')', base);
+  if (input === null) return null;
+  let name = input.trim().replace(/[\\/:*?"<>|]/g, '_');
+  if (name.toLowerCase().endsWith(extension)) {
+    name = name.slice(0, -extension.length).trimEnd();
+  }
+  return (name || base) + extension;
+}
+
+function downloadFile(filename, data, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([data], { type }));
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
+
+el('save').onclick = () => {
+  const filename = downloadName(active.slide, '.json');
+  if (!filename) return;
+  const data = JSON.stringify({
+    pins: active.notes,
+    strokes: active.strokes,
+    atlas: active.atlas,
+  });
+  downloadFile(filename, data, 'application/json');
+};
+
 async function download(set) {
   if (deck.exporting || !active.ready) return;
+  const filename = downloadName(set ? 'Tessera-session' : active.slide, '.pdf');
+  if (!filename) return;
   deck.exporting = true;
   const status = el('result');
   try {
@@ -191,7 +222,6 @@ async function download(set) {
     const pages = structuredClone(
       entries.map(({ history, ...entry }) => entry),
     );
-    const filename = set ? 'Tessera-session.pdf' : active.slide + '.pdf';
     const images = entries.map((entry) => snapshots.get(entry));
     const activeIndex = pages.findIndex(
       (page) =>
@@ -224,13 +254,7 @@ async function download(set) {
         image.canvas.close?.();
       }
     }
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(
-      new Blob([await pdf.save()], { type: 'application/pdf' }),
-    );
-    a.download = filename;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    downloadFile(filename, await pdf.save(), 'application/pdf');
     status.textContent =
       'PDF prepared locally · ' +
       pages.length +

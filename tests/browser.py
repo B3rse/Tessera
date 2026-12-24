@@ -1,6 +1,7 @@
 """Run with pixi run -e browser browser-test. No teaching data required."""
 
 import base64
+import json
 import secrets
 import shutil
 import socket
@@ -137,9 +138,11 @@ class BrowserTests(unittest.TestCase):
                 page.click("#next")
         expect(page.locator("#setCount")).to_have_text("2")
         # Export reconstructs the evicted view without losing its saved record.
-        with page.expect_request("**/Kidney.dzi"), page.expect_download():
+        page.once("dialog", lambda dialog: dialog.accept())
+        with page.expect_request("**/Kidney.dzi"), page.expect_download() as event:
             page.click("#allPdf")
         page.once("dialog", lambda dialog: dialog.accept())
+        self.assertEqual(event.value.suggested_filename, "Tessera-session.pdf")
         page.click("#clearSet")
         self.assertEqual(
             page.evaluate("async () => (await import('/deck.js')).snapshots.size"), 0
@@ -239,10 +242,74 @@ class BrowserTests(unittest.TestCase):
         page.once("dialog", lambda dialog: dialog.accept("New pin"))
         page.locator("#view").click(position={"x": 500, "y": 300}, force=True)
         expect(page.locator("#list")).to_contain_text("New pin")
+        remove = page.get_by_role("button", name="Remove pin 1")
+        page.once("dialog", lambda dialog: dialog.dismiss())
+        remove.click()
+        expect(page.locator(".pin")).to_have_count(2)
+        page.once("dialog", lambda dialog: dialog.accept())
+        remove.click()
+        expect(page.locator(".pin")).to_have_text("1")
+        expect(page.locator("#list")).to_contain_text("1. New pin")
+        expect(page.locator("#list")).not_to_contain_text("Test pin")
         page.click("#next")
         expect(page.locator("#pdf")).to_be_enabled()
         expect(page.locator("#list")).to_be_empty()
         expect(page.locator("#lines > *")).to_have_count(1)
+
+    def test_exports_after_removing_pin(self):
+        page = self.new_page()
+        pins = [
+            {"x": 20, "y": 30, "text": "Deleted pin"},
+            {"x": 50, "y": 60, "text": "Kept pin"},
+        ]
+        page.route("**/Kidney.json", lambda route: route.fulfill(json={"pins": pins}))
+        page.goto(server.ORIGIN)
+        page.once("dialog", lambda dialog: dialog.accept())
+        page.get_by_role("button", name="Remove pin 1").click()
+        page.fill("#comment", "Private comment")
+        page.once("dialog", lambda dialog: dialog.accept())
+        with page.expect_download() as event:
+            page.click("#save")
+        data = event.value.path().read_text()
+        self.assertEqual(json.loads(data)["pins"], pins[1:])
+        self.assertNotIn("Private comment", data)
+
+        # PDF pages are JPEGs. Observe the text drawn before compression.
+        page.evaluate(
+            """() => {
+                window.drawn = [];
+                const proto = CanvasRenderingContext2D.prototype;
+                const draw = proto.fillText;
+                proto.fillText = function(text, ...args) {
+                    window.drawn.push(text);
+                    return draw.call(this, text, ...args);
+                };
+            }"""
+        )
+        for button in ("#pdf", "#allPdf"):
+            if button == "#allPdf":
+                page.click("#saveSlide")
+            page.evaluate("window.drawn = []")
+            page.once("dialog", lambda dialog: dialog.accept())
+            with page.expect_download():
+                page.click(button)
+            text = page.evaluate("window.drawn")
+            self.assertIn("1. Kept pin", text)
+            self.assertIn("Private comment", text)
+            self.assertNotIn("1. Deleted pin", text)
+
+    def test_download_names_and_cancel(self):
+        page = self.open_viewer()
+        downloads = []
+        page.on("download", lambda file: downloads.append(file.suggested_filename))
+        for button in ("#pdf", "#save"):
+            page.once("dialog", lambda dialog: dialog.dismiss())
+            page.click(button)
+        expect(page.locator("#pdf")).to_be_enabled()
+        page.once("dialog", lambda dialog: dialog.accept("  My notes  "))
+        with page.expect_download():
+            page.click("#save")
+        self.assertEqual(downloads, ["My notes.json"])
 
     def test_unload_warning(self):
         page = self.open_viewer()
@@ -274,8 +341,10 @@ class BrowserTests(unittest.TestCase):
         expect(page.locator("#comment")).to_have_value("My note")
         expect(page.locator("#lines > *")).to_have_count(1)
         for button, count in [("#pdf", 1), ("#allPdf", 2)]:
+            page.once("dialog", lambda dialog: dialog.accept("My study.PDF"))
             with page.expect_download(timeout=10000) as event:
                 page.click(button)
+            self.assertEqual(event.value.suggested_filename, "My study.pdf")
             data = base64.b64encode(event.value.path().read_bytes()).decode()
             pages = page.evaluate(
                 "async data => (await PDFLib.PDFDocument.load(data)).getPageCount()",
