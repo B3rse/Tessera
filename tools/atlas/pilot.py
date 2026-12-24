@@ -67,7 +67,7 @@ def mouse_pins(terms, original, size):
     return pins
 
 
-def fetch(client, url, target):
+def fetch(client, url, target, *, dictionary_image=None):
     if target.is_file():
         return
     partial = target.with_name(target.name + ".part")
@@ -75,7 +75,20 @@ def fetch(client, url, target):
         try:
             with client.stream("GET", url) as response:
                 response.raise_for_status()
-                if "text/html" in response.headers.get("content-type", ""):
+                # HPA serves dictionary JSON with a text/html content type.
+                if dictionary_image:
+                    data = response.read()
+                    record = json.loads(data)
+                    if (
+                        not isinstance(record, dict)
+                        or record.get("url") != dictionary_image
+                        or not record.get("annotations")
+                    ):
+                        raise ValueError(f"Unexpected dictionary annotations at {url}")
+                    partial.write_bytes(data)
+                    partial.replace(target)
+                    return
+                if "text/html" in response.headers.get("content-type", "").lower():
                     raise ValueError(f"Expected a data file at {url}")
                 with partial.open("wb") as file:
                     for chunk in response.iter_bytes():
@@ -113,6 +126,9 @@ def download_hd(client, row, work, tiles):
     descriptor = work / "original.dzi"
     fetch(client, row["image"], descriptor)
     dzi = ET.parse(descriptor).getroot()
+    fetch(
+        client, row["annotations"], work / "annotations", dictionary_image=row["image"]
+    )
     record = json.loads((work / "annotations").read_bytes())
     if record["url"] != row["image"] or dzi.get("Format") != "jpg":
         raise ValueError("Unexpected dictionary image")
@@ -179,6 +195,7 @@ def convert(client, row, work, tiles, tmp):
     size = dimensions(ET.parse(descriptor).getroot())
     pins = []
     if row["annotations"]:
+        fetch(client, row["annotations"], work / "annotations")
         pins = mouse_pins(
             (work / "annotations").read_text(encoding="utf-8"), original, size
         )
@@ -196,8 +213,6 @@ def build(client, row, root):
         return
     work = root / "work" / name
     work.mkdir(parents=True, exist_ok=True)
-    if row["annotations"]:
-        fetch(client, row["annotations"], work / "annotations")
     tiles = slides / (name + "_files")
     with TemporaryDirectory(dir=work) as folder:
         tmp = Path(folder)

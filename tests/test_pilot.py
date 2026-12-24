@@ -38,6 +38,26 @@ class PilotTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             pilot.mouse_pins(text, (1000, 800), (250, 200))
 
+    def test_bad_dictionary_response_is_not_cached(self):
+        row = next(pilot.selection(1))
+        target = Path(self.enterContext(tempfile.TemporaryDirectory())) / "annotations"
+        for body in (b"<html>Unavailable</html>", b'{"url":"wrong","annotations":[1]}'):
+
+            def handler(request):
+                return httpx2.Response(
+                    200, content=body, headers={"Content-Type": "text/html"}
+                )
+
+            with httpx2.Client(transport=httpx2.MockTransport(handler)) as client:
+                with self.assertRaises(ValueError):
+                    pilot.fetch(
+                        client,
+                        row["annotations"],
+                        target,
+                        dictionary_image=row["image"],
+                    )
+            self.assertFalse(target.exists())
+
     @patch("tools.atlas.pilot.time.sleep")
     def test_build_and_resume(self, sleep):
         hd, ihc, mouse = pilot.selection(1)
@@ -62,6 +82,12 @@ class PilotTests(unittest.TestCase):
         def handler(request):
             url = str(request.url)
             requests[url] += 1
+            if url == hd["annotations"]:
+                return httpx2.Response(
+                    200,
+                    content=files[url],
+                    headers={"Content-Type": "text/html; charset=UTF-8"},
+                )
             if url.endswith("/0/0_0.jpg") and requests[url] <= 4:
                 return httpx2.Response(503)
             return httpx2.Response(200, content=files.get(url, tile))
