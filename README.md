@@ -45,6 +45,8 @@ For a closer look, run `pixi run atlas-hd` to install [Normal kidney (HD)](http:
 
 Both downloads are optional and run independently of the server. No source images or generated tiles are included in Git. For your own collection, use the slide preparation instructions below and edit `library.csv` only.
 
+The [standalone atlas tools](tools/atlas/README.md) can also survey public metadata or build a separate 30-slide human and mouse pilot. Neither task changes the active library.
+
 ## Save and export a slide set
 
 Everyone can use **Session slides**. Choose **Save slide** for each field of interest. Use the numbered menu or its arrows to revisit slides in save order. The arrows in the header navigate the library instead. The set keeps one entry per slide in first-saved order. During independent exploration and presenting, navigating away also keeps edited slides. The active saved slide uses its latest edits when exported.
@@ -109,8 +111,8 @@ Keep the defaults until you test simultaneous slide changes with representative 
 - `public/` contains plain HTML, CSS and JavaScript. OpenSeadragon 6.1.1 and pdf-lib 1.17.1 are bundled with their licenses under `public/vendor/`.
 - `public/app.js` starts the viewer. Native JavaScript modules share the active slide, presentation and saved set through `state.js`. No bundler is required.
 - `public/deck.js` manages private drafts and snapshots. `session.js` handles live teaching and `export.js` builds PDFs.
-- `tools/` contains the optional example downloader and synthetic generator. `pixi run demo` regenerates the synthetic slide and resets its sample notes.
-- `pixi run test` exercises startup ports and limits, Host checks, served paths and cache headers, library discovery, presentation permissions, isolation, expiry and demo backups using temporary files.
+- `tools/` contains the optional example downloader, synthetic generator and [standalone atlas tools](tools/atlas/README.md). `pixi run demo` regenerates the synthetic slide and resets its sample notes.
+- `pixi run test` exercises startup ports and limits, Host checks, served paths and cache headers, library discovery, presentation permissions, isolation, expiry and demo backups using temporary files. Offline atlas tests cover inventory parsing, annotation conversion, download recovery and catalogue generation.
 - `pixi run -e browser browser-test` tests startup, slide recovery, partial or malformed notes, search, collection and organism filters, drawing and pins, saved views, cache eviction, PDF page counts, private comments, the unsaved-work warning, independent presentations, and presenters stopping or reloading, with temporary slides on a separate local port. It uses Playwright Chromium or installed Google Chrome. If neither is installed, run `pixi run -e browser playwright install chromium` once.
 
 ## University hosting
