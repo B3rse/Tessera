@@ -14,8 +14,14 @@ and a prior inventory run are unnecessary.
 | `pixi run atlas full` | 1,000 | Same directory, complete selection |
 
 Add `--plan` to any command to check counts without contacting image hosts.
-Only the full build accepts `--output` and `--per-collection`. The two editions
-are independent. The 1,000 full slides exclude the 11 samples.
+Only `full` accepts `--output` and `--per-collection`. The latter selects the
+first N slides in manifest order from each collection, up to its available
+count. The limit applies to collections, independently of the `category`
+field (such as Normal or Cancer).
+
+The two editions can be built independently. Five source images appear in
+both at different resolutions. The sample also uses one kidney image twice,
+giving 1,005 distinct source images across the two manifests.
 
 ### Sample
 
@@ -84,12 +90,26 @@ find "$dataset/slides" -name '*.dzi' | wc -l
 du -sh "$dataset/slides" "$dataset/work"
 ```
 
-- `slides/` contains descriptors, tile trees and notes JSON.
-- `library.csv` is written when the selected batch completes. The builder
-  regenerates it, so maintain custom edits in your deployment catalogue.
-- `atlas-manifest.csv` preserves the full source list for attribution and
-  resuming. `work/` holds downloaded originals and annotation files. Keep
-  both outside the web root.
+The full builder reads [full.csv](full.csv) for both the complete manifest
+and the selected catalogue. For example, a 30-slide trial produces:
+
+```text
+atlas-full/
+├── atlas-manifest.csv   Copy of all 1,000 source rows, saved at the start
+├── library.csv          Seven viewer fields for the 30 selected slides
+├── slides/              Descriptors, tile pyramids and teaching notes
+└── work/                Cached originals and annotation files
+```
+
+| Path | Viewer | Full builder |
+| --- | --- | --- |
+| `slides/` | Required | Reuses completed slides and downloaded HD tiles |
+| `library.csv` | Optional, recommended for titles and filters | Regenerated when the selected batch completes |
+| `atlas-manifest.csv` | Unused | Keep for attribution and to verify the source list on resume |
+| `work/` | Unused | Keep to avoid downloading cached inputs again |
+
+Keep custom catalogue edits in a separate deployment copy. Keep the manifest
+and cache outside the web root.
 
 After the build finishes, serve it directly without copying tiles. From
 the checkout, with `dataset` set as above, run
