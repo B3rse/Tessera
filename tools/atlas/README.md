@@ -153,6 +153,10 @@ source material separately from Tessera's code.
 checkout where you run it. You can replace that file locally without committing
 it. Use a separate checkout if another build is in progress.
 
+The tests check the bundled manifest, so `pixi run test` fails while a custom
+one is in place. Restore it with `git checkout tools/atlas/full.csv` before
+running the tests or committing.
+
 ### 1. Find candidates (optional)
 
 If the bundled manifest already contains the slides you want, skip the
