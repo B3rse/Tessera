@@ -136,12 +136,16 @@ def slide_ids():
     return slide_names(SLIDES, SLIDES.stat().st_mtime_ns)
 
 
+def published_descriptor(name):
+    return published(SLIDES / f"{name}.dzi")
+
+
 def has_slide(name):
-    return name in slide_ids() and published(SLIDES / f"{name}.dzi")
+    return name in slide_ids() and published_descriptor(name)
 
 
 def library(request):
-    ids = sorted(name for name in slide_ids() if published(SLIDES / f"{name}.dzi"))
+    ids = sorted(filter(published_descriptor, slide_ids()))
     metadata = read_catalogue()
     return JSONResponse([{"id": name, **metadata.get(name, {})} for name in ids])
 
