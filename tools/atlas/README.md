@@ -42,9 +42,10 @@ to enable their filters.
 
 ### Full
 
-The [fixed manifest](full.csv) records a source page or DOI, image URL and
+The [bundled manifest](full.csv) records a source page or DOI, image URL and
 available annotation endpoint per slide. It contains no local paths or patient
-fields. Counts describe the selection. Remote files can change.
+fields. Counts below describe the bundled selection. Remote files can change.
+To choose different slides, see [Build a custom selection](#build-a-custom-selection).
 
 | Collection | Selection | Processing |
 | --- | --- | --- |
@@ -146,7 +147,16 @@ source material separately from Tessera's code.
   Each mouse row links to its individual Edinburgh DataShare DOI.
   Credit that record when sharing a slide.
 
-## Optional source research
+## Build a custom selection
+
+`pixi run atlas full` always reads [tools/atlas/full.csv](full.csv) in the
+checkout where you run it. You can replace that file locally without committing
+it. Use a separate checkout if another build is in progress.
+
+### 1. Find candidates (optional)
+
+If the bundled manifest already contains the slides you want, skip the
+inventory and keep only those rows plus the header.
 
 `pixi run atlas-inventory` surveys public metadata without fetching image
 pixels. It writes cached metadata and candidate CSVs under the Git-ignored
@@ -154,3 +164,36 @@ pixels. It writes cached metadata and candidate CSVs under the Git-ignored
 `--source ihc --genes ENSG00000111640 ENSG00000146648` to narrow the survey.
 The default IHC survey uses GAPDH. This utility does not change the pinned
 manifests, the live catalogue or either build.
+
+### 2. Prepare full.csv
+
+Use the existing rows as templates. The inventory CSVs are candidate lists
+and need additional fields before the builder can use them. Keep the exact
+header and save one row per slide as comma-separated UTF-8.
+
+```csv
+id,title,organism,organ,stain,category,collections,source,image,annotations
+```
+
+Choose a unique ID of 1–100 ASCII letters, digits, underscores or hyphens.
+The first seven fields populate `library.csv`. Preserve the source-specific
+stain and collection names used for [credits](#credits-and-reuse).
+
+| Inventory | How to complete the row |
+| --- | --- |
+| `dictionary.csv` | Keep the HPA source and JPEG pyramid URL (`.dzi`). Supply the matching dictionary JSON endpoint in `annotations`, even for slides without pins. |
+| `ihc.csv` | Keep the gene page and image URL. Set `stain` to `IHC` and leave `annotations` empty. |
+| `mouse.csv` | Keep the DOI as `source`. Get the direct image and optional terms table URLs from the linked record. Use `Mouse Histology` for `collections`. |
+
+### 3. Preview and build
+
+```sh
+pixi run atlas full --plan
+pixi run atlas full --output ../my-atlas
+```
+
+The preview checks counts only. Review IDs, URLs and licences yourself.
+Choose a new, empty output directory for each different manifest. To resume,
+keep `full.csv` byte-for-byte identical to the saved `atlas-manifest.csv`.
+When the build finishes, set `dataset=../my-atlas` and follow
+[Verify and publish](#verify-and-publish).
