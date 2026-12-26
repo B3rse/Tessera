@@ -11,7 +11,7 @@ from xml.etree import ElementTree as ET
 import httpx2
 
 HPA = "https://www.proteinatlas.org"
-CACHE = Path(".pixi/atlas-inventory")
+CACHE = Path(__file__).resolve().parents[2] / ".pixi/atlas-inventory"
 FIELDS = (
     "title category source image width height tiles annotation_groups licence".split()
 )

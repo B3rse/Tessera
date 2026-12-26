@@ -28,7 +28,7 @@ const v = OpenSeadragon({
 
 const active = {
   slide: null,
-  atlas: null,
+  credit: null,
   pinsChanged: false,
   item: null,
   notes: [],

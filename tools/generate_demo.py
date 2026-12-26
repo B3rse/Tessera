@@ -62,7 +62,7 @@ for level in reversed(range(14)):
     for x in range(0, w, 256):
         for y in range(0, h, 256):
             im.crop((x, y, min(w, x + 256), min(h, y + 256))).save(
-                folder / f"{x//256}_{y//256}.jpg", quality=86
+                folder / f"{x // 256}_{y // 256}.jpg", quality=86
             )
     im = im.resize(((w + 1) // 2, (h + 1) // 2), Image.Resampling.LANCZOS)
 

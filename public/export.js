@@ -91,6 +91,12 @@ function wrapText(ctx, text) {
   return lines;
 }
 
+function attribution({ name, change, license }) {
+  return [name, change, license?.name, license?.url]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 // Keep one page per slide. Extend the page for long notes instead of clipping.
 async function addPage(pdf, draft, { canvas, labels }, total) {
   const sheet = document.createElement('canvas');
@@ -108,7 +114,7 @@ async function addPage(pdf, draft, { canvas, labels }, total) {
       for (const text of wrapText(c, entry)) lines.push({ text });
     }
   }
-  const top = draft.source ? 108 : 85;
+  const top = draft.credit ? 108 : 85;
   const ratio = Math.min(523 / canvas.width, 480 / canvas.height);
   const width = canvas.width * ratio,
     height = canvas.height * ratio;
@@ -144,15 +150,10 @@ async function addPage(pdf, draft, { canvas, labels }, total) {
       64,
       523,
     );
-    if (draft.source) {
+    if (draft.credit) {
       c.font = '9px system-ui';
-      c.fillText(
-        'Human Protein Atlas · Reduced resolution · CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/',
-        36,
-        80,
-        523,
-      );
-      c.fillText(draft.source, 36, 94, 523);
+      c.fillText(attribution(draft.credit), 36, 80, 523);
+      c.fillText(draft.credit.url, 36, 94, 523);
     }
     c.drawImage(canvas, (595 - width) / 2, top, width, height);
     let y = top + height + 9;
@@ -196,7 +197,7 @@ el('save').onclick = () => {
   const data = JSON.stringify({
     pins: active.notes,
     strokes: active.strokes,
-    atlas: active.atlas,
+    credit: active.credit,
   });
   downloadFile(filename, data, 'application/json');
 };

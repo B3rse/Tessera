@@ -103,7 +103,7 @@ function draftState() {
   return {
     view: snapshot(),
     title: el('title').textContent,
-    source: active.atlas ? el('source').href : '',
+    credit: active.credit,
     teacherView: !!session.personal,
     comment: el('comment').value,
     history: historyStack.slice(),

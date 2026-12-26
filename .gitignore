@@ -8,13 +8,21 @@ public/slides/
 *.mrxs
 *.tif*
 
-# Local teaching metadata, deployment overrides and credentials
+# Local teaching metadata and credentials
 /library.csv
-/config.local.*
 .env.*
-!.env.example
 *.pem
 *.key
 *.p12
 *.pfx
+
+# Local development
+/_audit.md
+/_load-test.md
+/config.local.*
 /local-preview-key.txt
+.ruff_cache/
+
+# Generated datasets
+/atlas-full/
+/atlas-pilot/

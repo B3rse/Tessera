@@ -1,4 +1,4 @@
-"""Build the curated pilot as a standalone Deep Zoom dataset."""
+"""Build the sample or full teaching atlas from a fixed public manifest."""
 
 import argparse
 import csv
@@ -15,17 +15,41 @@ from xml.etree import ElementTree as ET
 import httpx2
 from PIL import Image
 
-MANIFEST = Path(__file__).with_name("pilot.csv")
+ROOT = Path(__file__).resolve().parents[2]
+MANIFEST = Path(__file__).with_name("full.csv")
+SAMPLE = Path(__file__).with_name("sample.csv")
 FIELDS = "id title organism organ stain category collections".split()
 
 
-def selection(limit):
+def selection(limit=None, manifest=MANIFEST):
     counts = Counter()
-    with MANIFEST.open(encoding="utf-8", newline="") as file:
+    with manifest.open(encoding="utf-8", newline="") as file:
         for row in csv.DictReader(file):
             counts[row["collections"]] += 1
-            if counts[row["collections"]] <= limit:
+            if limit is None or counts[row["collections"]] <= limit:
                 yield row
+
+
+def credit(row):
+    name = "Human Protein Atlas"
+    url = row["source"]
+    if row["collections"] == "Mouse Histology":
+        name = "Kaufman Atlas"
+        change = "Baldock et al. · Tiled image and adapted pins"
+    elif row["stain"] == "IHC":
+        url = row["image"]
+        change = "Tiled IHC image"
+    else:
+        change = "Reduced resolution" if row.get("level") else "Adapted pins"
+    return {
+        "name": name,
+        "url": url,
+        "change": change,
+        "license": {
+            "name": "CC BY 4.0",
+            "url": "https://creativecommons.org/licenses/by/4.0/",
+        },
+    }
 
 
 def pin(x, y, text, size):
@@ -122,33 +146,49 @@ def tile_paths(size, tile):
         w, h = (w + 1) // 2, (h + 1) // 2
 
 
-def download_hd(client, row, work, tiles):
+def pyramid(client, row, work, tiles, tmp):
     descriptor = work / "original.dzi"
     fetch(client, row["image"], descriptor)
     dzi = ET.parse(descriptor).getroot()
-    fetch(
-        client, row["annotations"], work / "annotations", dictionary_image=row["image"]
-    )
-    record = json.loads((work / "annotations").read_bytes())
-    if record["url"] != row["image"] or dzi.get("Format") != "jpg":
-        raise ValueError("Unexpected dictionary image")
+    if dzi.get("Format") != "jpg":
+        raise ValueError("Expected a JPEG pyramid")
     size = dimensions(dzi)
-    pins = hpa_pins(record, size)
+    pins = []
+    if row.get("level"):
+        # A lower-resolution DZI reuses the original pyramid's lower levels.
+        shift = max(0, (max(size) - 1).bit_length() - int(row["level"]))
+        size = tuple(((v - 1) >> shift) + 1 for v in size)
+        dzi.find("{*}Size").attrib.update(Width=str(size[0]), Height=str(size[1]))
+        descriptor = tmp / "sample.dzi"
+        ET.register_namespace("", "http://schemas.microsoft.com/deepzoom/2008")
+        ET.ElementTree(dzi).write(descriptor, encoding="utf-8", xml_declaration=True)
+    else:
+        fetch(
+            client,
+            row["annotations"],
+            work / "annotations",
+            dictionary_image=row["image"],
+        )
+        record = json.loads((work / "annotations").read_bytes())
+        if record["url"] != row["image"]:
+            raise ValueError("Mismatched cached annotations")
+        pins = hpa_pins(record, size)
     base = row["image"].removesuffix(".dzi") + "_files/"
 
     def download(path):
         dest = tiles / path
         if not dest.exists():
-            dest.parent.mkdir(parents=True, exist_ok=True)
             time.sleep(0.25)
             fetch(client, base + path, dest)
 
+    for level in range((max(size) - 1).bit_length() + 1):
+        (tiles / str(level)).mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(4) as pool:
         paths = tile_paths(size, int(dzi.attrib["TileSize"]))
         for index, batch in enumerate(batched(paths, 250), 1):
             list(pool.map(download, batch))
-            if index % 20 == 0:
-                print(f"  {index * 250} tiles checked", flush=True)
+            if index == 1 or index % 4 == 0:
+                print(f"  {(index - 1) * 250 + len(batch)} tiles checked", flush=True)
     return descriptor, pins
 
 
@@ -205,49 +245,53 @@ def convert(client, row, work, tiles, tmp):
     return descriptor, pins
 
 
-def build(client, row, root):
+def build(client, row, slides, cache):
     name = row["id"]
-    slides = root / "slides"
     descriptor = slides / (name + ".dzi")
     if descriptor.exists():
         return
-    work = root / "work" / name
+    work = cache / name
     work.mkdir(parents=True, exist_ok=True)
     tiles = slides / (name + "_files")
     with TemporaryDirectory(dir=work) as folder:
         tmp = Path(folder)
         if row["image"].endswith(".dzi"):
-            source, pins = download_hd(client, row, work, tiles)
+            source, pins = pyramid(client, row, work, tiles, tmp)
         else:
             source, pins = convert(client, row, work, tiles, tmp)
-        if row["annotations"] and not pins:
-            raise ValueError(f"No pins for {name}")
-        notes = dict(pins=pins, strokes=[], source=row["source"])
+        notes = dict(pins=pins, strokes=[], credit=credit(row))
         (slides / (name + ".json")).write_text(json.dumps(notes), encoding="utf-8")
         # A visible DZI marks the slide complete.
-        (tmp / "ready.dzi").write_bytes(source.read_bytes())
-        (tmp / "ready.dzi").replace(descriptor)
+        ready = descriptor.with_suffix(".dzi.part")
+        ready.write_bytes(source.read_bytes())
+        ready.replace(descriptor)
         print(f"  {len(pins)} pins", flush=True)
 
 
-def run(client, root, limit):
+def build_rows(client, rows, slides, cache):
+    slides.mkdir(parents=True, exist_ok=True)
+    for index, row in enumerate(rows, 1):
+        print(f"{index}/{len(rows)} {row['title']}", flush=True)
+        build(client, row, slides, cache)
+
+
+def run(client, root, limit=None):
     rows = list(selection(limit))
-    marker = root / "pilot-manifest.csv"
-    if root.exists() and any(root.iterdir()):
-        if not marker.is_file() or marker.read_bytes() != MANIFEST.read_bytes():
-            raise ValueError("Choose an empty directory or a matching pilot build.")
-    else:
-        root.mkdir(parents=True, exist_ok=True)
-        marker.write_bytes(MANIFEST.read_bytes())
+    marker = root / "atlas-manifest.csv"
+    if marker.is_file():
+        if marker.read_bytes() != MANIFEST.read_bytes():
+            raise ValueError("This directory belongs to another atlas version.")
+    elif root.exists() and any(root.iterdir()):
+        raise ValueError("Choose an empty directory or a matching atlas build.")
     slides = root / "slides"
-    slides.mkdir(exist_ok=True)
     if {p.stem for p in slides.glob("*.dzi")} - {r["id"] for r in rows}:
         raise ValueError(
             "Existing slides outside selection. Use the same or a larger limit."
         )
-    for index, row in enumerate(rows, 1):
-        print(f"{index}/{len(rows)} {row['title']}", flush=True)
-        build(client, row, root)
+    if not marker.exists():
+        root.mkdir(parents=True, exist_ok=True)
+        marker.write_bytes(MANIFEST.read_bytes())
+    build_rows(client, rows, slides, root / "work")
     catalogue = root / "library.csv.part"
     with catalogue.open("w", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(file, fieldnames=FIELDS, extrasaction="ignore")
@@ -257,14 +301,50 @@ def run(client, root, limit):
     print(f"Ready: {len(rows)} slides in {root}")
 
 
+def run_sample(client, slides=ROOT / "public/slides", cache=ROOT / ".pixi/atlas"):
+    rows = list(selection(manifest=SAMPLE))
+    for row in rows:
+        notes = slides / (row["id"] + ".json")
+        if notes.exists() and not notes.with_suffix(".dzi").exists():
+            raise FileExistsError(f"Move {notes} aside before downloading samples.")
+    build_rows(client, rows, slides, cache)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--per-collection", type=int, choices=range(1, 11), default=10)
+    parser.add_argument(
+        "edition", nargs="?", choices=("sample", "full"), default="sample"
+    )
+    parser.add_argument(
+        "--output", type=Path, help="Full build directory (default ../atlas-full)"
+    )
+    parser.add_argument(
+        "--per-collection", type=int, help="Limit each full collection for a trial run"
+    )
+    parser.add_argument(
+        "--plan", action="store_true", help="Show counts without downloading"
+    )
     args = parser.parse_args()
-    root = args.output.resolve()
+    small = args.edition == "sample"
+    if small and (args.output or args.per_collection is not None):
+        parser.error("--output and --per-collection apply to full builds only")
+    if args.per_collection is not None and args.per_collection < 1:
+        parser.error("--per-collection must be positive")
+    if args.plan:
+        rows = list(selection(args.per_collection, SAMPLE if small else MANIFEST))
+        for collection, count in Counter(r["collections"] for r in rows).items():
+            print(collection, count)
+        print("Total", len(rows))
+        return
     with httpx2.Client(timeout=90, follow_redirects=True) as client:
-        run(client, root, args.per_collection)
+        if small:
+            run_sample(client)
+        else:
+            run(
+                client,
+                (args.output or ROOT.parent / "atlas-full").resolve(),
+                args.per_collection,
+            )
 
 
 if __name__ == "__main__":

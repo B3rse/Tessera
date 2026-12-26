@@ -140,18 +140,23 @@ def read_catalogue():
     if not catalogue.exists() and not catalogue.is_symlink():
         catalogue = PUBLIC.parent / "library.example.csv"
     if catalogue.is_file() and not catalogue.is_symlink():
-        with catalogue.open(encoding="utf-8-sig", newline="") as file:
-            for row in csv.DictReader(file):
-                fields = {
-                    k: (row.get(k) or "").strip()
-                    for k in ("title", "organism", "organ", "stain", "category")
-                }
-                fields["collection"] = [
-                    c.strip()
-                    for c in (row.get("collections") or "").split("|")
-                    if c.strip()
-                ]
-                metadata[(row.get("id") or "").strip()] = fields
+        try:
+            with catalogue.open(encoding="utf-8-sig", newline="") as file:
+                for row in csv.DictReader(file):
+                    fields = {
+                        k: (row.get(k) or "").strip()
+                        for k in ("title", "organism", "organ", "stain", "category")
+                    }
+                    fields["collection"] = [
+                        c.strip()
+                        for c in (row.get("collections") or "").split("|")
+                        if c.strip()
+                    ]
+                    metadata[(row.get("id") or "").strip()] = fields
+        except (UnicodeDecodeError, csv.Error) as error:
+            # A broken catalogue must not hide the slides themselves.
+            print(f"Ignoring {catalogue.name}: {error}", file=sys.stderr, flush=True)
+            return {}
     return metadata
 
 

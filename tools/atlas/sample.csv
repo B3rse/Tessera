@@ -1,0 +1,12 @@
+id,title,organism,organ,stain,category,collections,source,image,level
+Normal-anal-skin,Normal anal skin,Human,Anal skin,H&E,Normal,Human Protein Atlas,https://www.proteinatlas.org/learn/dictionary/normal/skin,https://images.proteinatlas.org/dictionary_images/fileup5ecd108688b6c993471583.dzi,12
+Normal-colon,Normal colon,Human,Colon,H&E,Normal,Human Protein Atlas,https://www.proteinatlas.org/learn/dictionary/normal/colon,https://images.proteinatlas.org/dictionary_images/fileup5e9f0102597ae655481068.dzi,12
+Normal-kidney,Normal kidney,Human,Kidney,H&E,Normal,Human Protein Atlas,https://www.proteinatlas.org/learn/dictionary/normal/kidney,https://images.proteinatlas.org/dictionary_images/fileup5f9fe9fbd8ca4499343163.dzi,12
+Normal-kidney-HD,Normal kidney (HD),Human,Kidney,H&E,Normal,Human Protein Atlas,https://www.proteinatlas.org/learn/dictionary/normal/kidney,https://images.proteinatlas.org/dictionary_images/fileup5f9fe9fbd8ca4499343163.dzi,14
+Normal-liver,Normal liver,Human,Liver,H&E,Normal,Human Protein Atlas,https://www.proteinatlas.org/learn/dictionary/normal/liver,https://images.proteinatlas.org/dictionary_images/fileup5eb56adb412e1847438951.dzi,12
+Normal-lung,Normal lung,Human,Lung,H&E,Normal,Human Protein Atlas,https://www.proteinatlas.org/learn/dictionary/normal/lung,https://images.proteinatlas.org/dictionary_images/fileup5e998cc3050ef333190901.dzi,12
+Normal-pancreas,Normal pancreas,Human,Pancreas,H&E,Normal,Human Protein Atlas,https://www.proteinatlas.org/learn/dictionary/normal/pancreas,https://images.proteinatlas.org/dictionary_images/fileup5eb986535b8a5956243229.dzi,12
+Normal-spleen,Normal spleen,Human,Spleen,H&E,Normal,Human Protein Atlas,https://www.proteinatlas.org/learn/dictionary/normal/spleen,https://images.proteinatlas.org/dictionary_images/fileup5ebacb77d891a050777989.dzi,12
+Normal-stomach,Normal stomach,Human,Stomach,H&E,Normal,Human Protein Atlas,https://www.proteinatlas.org/learn/dictionary/normal/stomach,https://images.proteinatlas.org/dictionary_images/fileup5e999bb7de2ed268599831.dzi,12
+Normal-testis,Normal testis,Human,Testis,H&E,Normal,Human Protein Atlas,https://www.proteinatlas.org/learn/dictionary/normal/testis,https://images.proteinatlas.org/dictionary_images/fileup5f06fc18edb78237925031.dzi,12
+Normal-thyroid-gland,Normal thyroid gland,Human,Thyroid gland,H&E,Normal,Human Protein Atlas,https://www.proteinatlas.org/learn/dictionary/normal/thyroid+gland,https://images.proteinatlas.org/dictionary_images/fileup5ebbf958005df256832693.dzi,12

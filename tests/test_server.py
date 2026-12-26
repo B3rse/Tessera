@@ -10,7 +10,6 @@ from starlette.testclient import TestClient
 
 import server
 
-
 VIEW = dict(
     slide="a",
     x=-0.1,
@@ -26,9 +25,11 @@ VIEW = dict(
 
 class Startup(unittest.TestCase):
     def launch(self, **env):
-        with patch.dict(os.environ, env, clear=True), patch(
-            "uvicorn.run"
-        ) as run, patch("builtins.print"):
+        with (
+            patch.dict(os.environ, env, clear=True),
+            patch("uvicorn.run") as run,
+            patch("builtins.print"),
+        ):
             module = runpy.run_path(server.__file__, run_name="__main__")
         return module, run.call_args.kwargs
 
@@ -51,8 +52,9 @@ class Startup(unittest.TestCase):
 
     def test_bad_port(self):
         for port in ("0", "80", "1023", "08770", "65536", "-2", "abc", ""):
-            with self.subTest(port=port), self.assertRaisesRegex(
-                ValueError, "TESSERA_PORT"
+            with (
+                self.subTest(port=port),
+                self.assertRaisesRegex(ValueError, "TESSERA_PORT"),
             ):
                 self.launch(TESSERA_PORT=port)
 
@@ -64,8 +66,9 @@ class Startup(unittest.TestCase):
             ("imageLoaderLimit", 0),
         ):
             section = "viewer" if key == "imageLoaderLimit" else "server"
-            with self.subTest(key=key), patch.dict(
-                server.CONFIG, {section: {key: value}}
+            with (
+                self.subTest(key=key),
+                patch.dict(server.CONFIG, {section: {key: value}}),
             ):
                 with self.assertRaisesRegex(ValueError, key):
                     server.settings(section, key)
@@ -178,6 +181,20 @@ class Classroom(unittest.TestCase):
         self.assertEqual(self.client.get("/library.csv").status_code, 404)
         self.assertEqual(rows[0]["organism"], "")
 
+    def test_broken_catalogue_keeps_slides(self):
+        csv = server.PUBLIC.parent / "library.csv"
+        for content in (
+            "id,title\na,Coração\n".encode("cp1252"),  # Saved in a legacy encoding.
+            # An unclosed quote turns the rest of a long file into one field.
+            b'id,title\na,"Example\n' + b"b,Other\n" * 20000,
+        ):
+            with self.subTest(content=content):
+                csv.write_bytes(content)
+                with patch("sys.stderr") as stderr:
+                    response = self.client.get("/library.json")
+                self.assertEqual(response.json(), [{"id": "a"}, {"id": "b"}])
+                self.assertIn("library.csv", str(stderr.write.call_args_list))
+
     def test_read_only(self):
         for method in ("POST", "PUT", "DELETE"):
             r = self.client.request(
@@ -229,9 +246,10 @@ class Classroom(unittest.TestCase):
 
     def test_gateway(self):
         origin = "https://teaching.example.edu"
-        with patch.object(server, "ORIGIN", origin), TestClient(
-            server.app, base_url=origin
-        ) as client:
+        with (
+            patch.object(server, "ORIGIN", origin),
+            TestClient(server.app, base_url=origin) as client,
+        ):
             headers = {"Origin": origin}
             self.assertEqual(client.get("/library.json").status_code, 200)
             self.assertEqual(

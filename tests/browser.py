@@ -256,14 +256,50 @@ class BrowserTests(unittest.TestCase):
         expect(page.locator("#list")).to_be_empty()
         expect(page.locator("#lines > *")).to_have_count(1)
 
+    def test_atlas_credits(self):
+        def respond(notes):
+            return lambda route: route.fulfill(json=notes)
+
+        mouse = {"name": "Kaufman Atlas", "url": "https://doi.org/10.7488/ds/700"}
+        for notes, label in [
+            ({"credit": mouse}, "Kaufman Atlas"),
+            ({"credit": {**mouse, "url": "javascript:alert(1)"}}, None),
+            ({"credit": {"name": "Kaufman Atlas"}}, None),
+            ({}, None),
+        ]:
+            page = self.new_page()
+            page.route("**/Kidney.json", respond(notes))
+            page.goto(server.ORIGIN)
+            expect(page.locator("#pdf")).to_be_enabled()
+            expect(page.locator("#license")).to_be_hidden()
+            if label:
+                expect(page.locator("#source")).to_have_text(label)
+                expect(page.locator("#credit")).to_be_visible()
+            else:
+                expect(page.locator("#credit")).to_be_hidden()
+
     def test_exports_after_removing_pin(self):
         page = self.new_page()
         pins = [
             {"x": 20, "y": 30, "text": "Deleted pin"},
             {"x": 50, "y": 60, "text": "Kept pin"},
         ]
-        page.route("**/Kidney.json", lambda route: route.fulfill(json={"pins": pins}))
+        source = "https://doi.org/10.7488/ds/700"
+        credit = {
+            "name": "Kaufman Atlas",
+            "url": source,
+            "change": "Adapted pins",
+            "license": {
+                "name": "CC BY 4.0",
+                "url": "https://creativecommons.org/licenses/by/4.0/",
+            },
+        }
+        page.route(
+            "**/Kidney.json",
+            lambda route: route.fulfill(json={"pins": pins, "credit": credit}),
+        )
         page.goto(server.ORIGIN)
+        expect(page.locator("#source")).to_have_text("Kaufman Atlas")
         page.once("dialog", lambda dialog: dialog.accept())
         page.get_by_role("button", name="Remove pin 1").click()
         page.fill("#comment", "Private comment")
@@ -273,6 +309,8 @@ class BrowserTests(unittest.TestCase):
         data = event.value.path().read_text()
         self.assertEqual(json.loads(data)["pins"], pins[1:])
         self.assertNotIn("Private comment", data)
+        expect(page.locator("#licenseLink")).to_have_text("CC BY 4.0")
+        self.assertEqual(json.loads(data)["credit"], credit)
 
         # PDF pages are JPEGs. Observe the text drawn before compression.
         page.evaluate(
@@ -295,6 +333,13 @@ class BrowserTests(unittest.TestCase):
                 page.click(button)
             text = page.evaluate("window.drawn")
             self.assertIn("1. Kept pin", text)
+            self.assertIn(source, text)
+            self.assertTrue(
+                any(
+                    "Kaufman Atlas" in str(line) and "CC BY" in str(line)
+                    for line in text
+                )
+            )
             self.assertIn("Private comment", text)
             self.assertNotIn("1. Deleted pin", text)
 
@@ -378,7 +423,7 @@ class BrowserTests(unittest.TestCase):
         student.click("#leave")
         expect(student.locator("#title")).to_have_text("Kidney")
         expect(student.locator("#pdf")).to_be_enabled()
-        pending[0].fulfill(json=[{"x": 1, "y": 2, "text": "Stale pin"}])
+        pending[0].fulfill(json={"pins": [{"x": 1, "y": 2, "text": "Stale pin"}]})
         student.evaluate(
             "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
         )

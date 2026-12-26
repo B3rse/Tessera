@@ -2,16 +2,37 @@ import { v, el, active } from './state.js';
 import { tool, paint, setTool, lines } from './drawing.js';
 import { slideTitle, updateNavigation } from './library.js';
 
+function creditLink(link) {
+  if (
+    typeof link?.name !== 'string' ||
+    !link.name.trim() ||
+    typeof link.url !== 'string' ||
+    !URL.canParse(link.url)
+  )
+    return null;
+  const url = new URL(link.url);
+  if (url.protocol !== 'https:' || url.username || url.password) return null;
+  return { name: link.name, url: link.url };
+}
+
 async function loadNotes(slide) {
   const res = await fetch('slides/' + slide + '.json', { cache: 'no-store' });
-  if (res.status === 404) return { pins: [], strokes: [] };
+  if (res.status === 404) return { pins: [], strokes: [], credit: null };
   if (!res.ok) throw Error('Cannot load notes');
-  const data = await res.json();
-  const file = Array.isArray(data) ? { pins: data } : data;
+  const file = await res.json();
+  if (!file || typeof file !== 'object' || Array.isArray(file))
+    throw Error('Expected a notes object');
+  const credit = creditLink(file.credit);
+  if (credit) {
+    if (typeof file.credit.change === 'string')
+      credit.change = file.credit.change;
+    const license = creditLink(file.credit.license);
+    if (license) credit.license = license;
+  }
   return {
-    pins: Array.isArray(file?.pins) ? file.pins : [],
-    strokes: Array.isArray(file?.strokes) ? file.strokes : [],
-    atlas: file?.atlas,
+    pins: Array.isArray(file.pins) ? file.pins : [],
+    strokes: Array.isArray(file.strokes) ? file.strokes : [],
+    credit,
   };
 }
 
@@ -27,17 +48,22 @@ v.addHandler('open', async () => {
   const size = item.getContentSize();
   el('status').textContent = size.x + ' × ' + size.y + ' px';
   try {
-    const { pins, strokes, atlas } = await loadNotes(active.slide);
+    const { pins, strokes, credit } = await loadNotes(active.slide);
     // Ignore a response if another slide opened while we waited.
     if (item !== active.item) return;
     active.notes = pins;
     active.strokes = strokes;
-    if (typeof atlas === 'string' && /^[a-z+]+$/.test(atlas)) {
-      active.atlas = atlas;
-      el('source').href =
-        'https://www.proteinatlas.org/learn/dictionary/normal/' + atlas;
+    active.credit = credit;
+    if (credit) {
+      el('source').href = credit.url;
+      el('source').textContent = credit.name;
+      el('source').title = credit.change ?? '';
+      el('license').hidden = !credit.license;
+      if (credit.license) {
+        el('licenseLink').href = credit.license.url;
+        el('licenseLink').textContent = credit.license.name;
+      }
       el('credit').hidden = false;
-      el('status').textContent += ' · Reduced resolution';
     }
     paint();
     render();
@@ -162,7 +188,8 @@ function showView(view) {
   v.raiseEvent('slide-changing', { slide: view.slide });
   el('pdf').disabled = true;
   el('credit').hidden = true;
-  active.atlas = undefined;
+  active.credit = null;
+  el('source').removeAttribute('href');
   active.notes = [];
   active.strokes = [];
   lines.replaceChildren();
