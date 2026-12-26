@@ -24,15 +24,15 @@ from starlette.routing import Route
 ROOT = Path(__file__).resolve().parent
 PUBLIC = ROOT / "public"
 # A library holds slides/ and an optional library.csv. By default, the checkout.
-LIBRARY = ROOT
-if "TESSERA_LIBRARY" in os.environ:
-    LIBRARY = Path(os.environ["TESSERA_LIBRARY"])
-    slides = LIBRARY / "slides"
-    if not slides.is_dir() or slides.resolve() != slides:
-        raise ValueError(
-            "TESSERA_LIBRARY must be an absolute path to a library with a slides/ "
-            "directory, without symlinks"
-        )
+LIBRARY = Path(os.environ.get("TESSERA_LIBRARY", ROOT))
+SLIDES = LIBRARY / "slides"
+if "TESSERA_LIBRARY" in os.environ and (
+    not SLIDES.is_dir() or SLIDES.resolve() != SLIDES
+):
+    raise ValueError(
+        "TESSERA_LIBRARY must be an absolute path to a library with a slides/ "
+        "directory, without symlinks"
+    )
 
 ASSETS = {
     "index.html",
@@ -131,19 +131,17 @@ def slide_names(folder, modified_ns):
 
 
 def slide_ids():
-    folder = LIBRARY / "slides"
-    if folder.is_symlink() or not folder.is_dir():
+    if SLIDES.is_symlink() or not SLIDES.is_dir():
         return frozenset()
-    return slide_names(folder, folder.stat().st_mtime_ns)
+    return slide_names(SLIDES, SLIDES.stat().st_mtime_ns)
 
 
 def has_slide(name):
-    return name in slide_ids() and published(LIBRARY / f"slides/{name}.dzi")
+    return name in slide_ids() and published(SLIDES / f"{name}.dzi")
 
 
 def library(request):
-    folder = LIBRARY / "slides"
-    ids = sorted(name for name in slide_ids() if published(folder / f"{name}.dzi"))
+    ids = sorted(name for name in slide_ids() if published(SLIDES / f"{name}.dzi"))
     metadata = read_catalogue()
     return JSONResponse([{"id": name, **metadata.get(name, {})} for name in ids])
 
@@ -181,7 +179,7 @@ def static(request):
         match = SLIDE.fullmatch(path)
         if not match or not has_slide(match[1]):
             raise HTTPException(404)
-        file = LIBRARY / path
+        file = SLIDES / path.removeprefix("slides/")
     if not published(file):
         raise HTTPException(404)
     mime = "application/xml" if path.endswith(".dzi") else None
@@ -199,7 +197,7 @@ def static(request):
 def can_present(request):
     if request.headers.get("origin") != ORIGIN:
         return False
-    # On campus only the gateway knows its secret. Locally, use the printed key.
+    # The campus gateway supplies its own header. Local presenters enter a key.
     header, secret = (
         ("x-tessera-presenter", GATEWAY_SECRET)
         if ORIGIN != LOCAL

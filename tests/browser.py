@@ -50,6 +50,7 @@ class BrowserTests(unittest.TestCase):
         cls.addClassCleanup(temp.cleanup)
         server.LIBRARY = sample_library(Path(temp.name).resolve())
         server.PUBLIC = server.LIBRARY / "public"
+        server.SLIDES = server.LIBRARY / "slides"
         server.KEY = secrets.token_urlsafe()
         sock = socket.socket()
         sock.bind(("127.0.0.1", 0))
@@ -397,6 +398,25 @@ class BrowserTests(unittest.TestCase):
                 data,
             )
             self.assertEqual(pages, count)
+
+    def test_campus_presentation_omits_local_key(self):
+        page = self.new_page()
+        campus = "https://slides.example.edu"
+
+        def gateway(route):
+            if route.request.method == "POST":
+                route.fulfill(status=403)
+            else:
+                url = server.ORIGIN + route.request.url.removeprefix(campus)
+                route.fulfill(response=route.fetch(url=url))
+
+        page.route(campus + "/**", gateway)
+        page.goto(campus)
+        expect(page.locator("#pdf")).to_be_enabled()
+        page.once("dialog", lambda dialog: dialog.accept())
+        with page.expect_request(campus + "/live/") as request:
+            page.click("#present")
+        self.assertNotIn("x-presenter", request.value.headers)
 
     def start_class(self):
         teacher = self.open_viewer()

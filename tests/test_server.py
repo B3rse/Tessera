@@ -139,6 +139,7 @@ class Classroom(unittest.TestCase):
         self.enterContext(patch.object(server, "rooms", {}))
         self.enterContext(patch.dict(server.SERVER, tile_cache_seconds=0))
         self.slides = self.root / "slides"
+        self.enterContext(patch.object(server, "SLIDES", self.slides))
         self.slides.mkdir()
         for name in ("a.dzi", "b.dzi", "a.json", "private.svs"):
             (self.slides / name).touch()
@@ -222,6 +223,7 @@ class Classroom(unittest.TestCase):
         root = self.root / "shared"
         self.enterContext(patch.object(server, "LIBRARY", root))
         slides = root / "slides"
+        self.enterContext(patch.object(server, "SLIDES", slides))
         level = slides / "c_files" / "0"
         level.mkdir(parents=True)
         (level / "0_0.jpg").write_bytes(b"tile")

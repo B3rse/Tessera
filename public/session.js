@@ -110,16 +110,15 @@ function sharedView() {
 }
 
 async function post(data, key, token = '') {
+  const headers = { 'Content-Type': 'application/json' };
+  if (key) headers['X-Presenter'] = key;
+  if (token) headers['X-Session-Token'] = token;
   const response = await fetch('live/' + (token ? session.sessionCode : ''), {
     method: 'POST',
     keepalive: data === 'null',
     redirect: 'error',
     signal: AbortSignal.timeout(8000),
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Presenter': key,
-      'X-Session-Token': token,
-    },
+    headers,
     body: data,
   });
   if (!response.ok) throw Error(String(response.status));
@@ -137,11 +136,13 @@ async function startPresentation() {
   const campus = location.protocol === 'https:';
   const notice =
     'Students will see visible annotations, including those already on this slide. Comments stay private.';
-  if (campus && !confirm(notice + ' Start presenting?')) return;
-  const key = campus
-    ? 'gateway'
-    : prompt(notice + ' Enter the local presenter key.');
-  if (!key) return;
+  let key;
+  if (campus) {
+    if (!confirm(notice + ' Start presenting?')) return;
+  } else {
+    key = prompt(notice + ' Enter the local presenter key.');
+    if (!key) return;
+  }
   const data = sharedView();
   const response = await post(data, key);
   const { code, token, qr, link } = await response.json();
