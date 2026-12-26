@@ -22,6 +22,8 @@ VIEW = dict(
     strokes=[[[1, 2], [3, 4]]],
 )
 
+SECRET = "gateway-secret-for-tests-0123456789"
+
 
 class Startup(unittest.TestCase):
     def launch(self, **env):
@@ -45,10 +47,23 @@ class Startup(unittest.TestCase):
         self.assertEqual(options["port"], 8771)
         self.assertEqual(module["ORIGIN"], "http://127.0.0.1:8771")
         module, options = self.launch(
-            TESSERA_PORT="8772", TESSERA_ORIGIN="https://slides.example.edu"
+            TESSERA_PORT="8772",
+            TESSERA_ORIGIN="https://slides.example.edu",
+            TESSERA_GATEWAY_SECRET=SECRET,
         )
         self.assertEqual(options["port"], 8772)
         self.assertEqual(module["ORIGIN"], "https://slides.example.edu")
+
+    def test_campus_requires_gateway_secret(self):
+        for secret in (None, "", "1", "x" * 31):
+            env = {"TESSERA_ORIGIN": "https://slides.example.edu"}
+            if secret is not None:
+                env["TESSERA_GATEWAY_SECRET"] = secret
+            with (
+                self.subTest(secret=secret),
+                self.assertRaisesRegex(ValueError, "TESSERA_GATEWAY_SECRET"),
+            ):
+                self.launch(**env)
 
     def test_bad_port(self):
         for port in ("0", "80", "1023", "08770", "65536", "-2", "abc", ""):
@@ -248,14 +263,25 @@ class Classroom(unittest.TestCase):
         origin = "https://teaching.example.edu"
         with (
             patch.object(server, "ORIGIN", origin),
+            patch.object(server, "GATEWAY_SECRET", SECRET),
             TestClient(server.app, base_url=origin) as client,
         ):
             headers = {"Origin": origin}
             self.assertEqual(client.get("/library.json").status_code, 200)
+            local = {**headers, "X-Presenter": server.KEY}
             self.assertEqual(
-                client.post("/live/", json=VIEW, headers=headers).status_code, 403
+                client.post("/live/", json=VIEW, headers=local).status_code, 403
             )
-            headers["X-Tessera-Presenter"] = "1"
+            # A forged or guessed header must not grant presenting.
+            for forged in (None, "1", SECRET[:-1], SECRET + "x", server.KEY):
+                if forged is not None:
+                    headers["X-Tessera-Presenter"] = forged
+                with self.subTest(forged=forged):
+                    self.assertEqual(
+                        client.post("/live/", json=VIEW, headers=headers).status_code,
+                        403,
+                    )
+            headers["X-Tessera-Presenter"] = SECRET
             response = client.post("/live/", json=VIEW, headers=headers)
             self.assertEqual(response.status_code, 201)
             session = response.json()

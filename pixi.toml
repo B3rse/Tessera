@@ -1,5 +1,6 @@
 [workspace]
 name = "tessera"
+version = "0.1.0"
 channels = ["conda-forge"]
 platforms = ["osx-arm64", "linux-64"]
 

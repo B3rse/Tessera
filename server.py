@@ -49,6 +49,9 @@ ORIGIN = os.getenv("TESSERA_ORIGIN", LOCAL).rstrip("/")
 if ORIGIN != LOCAL and not re.fullmatch(r"https://[A-Za-z0-9.-]+(:[0-9]+)?", ORIGIN):
     raise ValueError("TESSERA_ORIGIN must be the external HTTPS origin")
 KEY = os.getenv("PRESENTER_KEY") or secrets.token_urlsafe(24)
+GATEWAY_SECRET = os.getenv("TESSERA_GATEWAY_SECRET", "")
+if ORIGIN != LOCAL and len(GATEWAY_SECRET) < 32:
+    raise ValueError("TESSERA_GATEWAY_SECRET must have at least 32 characters")
 
 
 def settings(section, keys):
@@ -183,11 +186,14 @@ def static(request):
 def can_present(request):
     if request.headers.get("origin") != ORIGIN:
         return False
-    if ORIGIN != LOCAL:
-        # Only the trusted gateway may set this header.
-        return request.headers.get("x-tessera-presenter") == "1"
+    # On campus only the gateway knows its secret. Locally, use the printed key.
+    header, secret = (
+        ("x-tessera-presenter", GATEWAY_SECRET)
+        if ORIGIN != LOCAL
+        else ("x-presenter", KEY)
+    )
     return secrets.compare_digest(
-        request.headers.get("x-presenter", "").encode(), KEY.encode()
+        request.headers.get(header, "").encode(), secret.encode()
     )
 
 
@@ -301,7 +307,9 @@ async def protect(request, call_next):
 app.add_middleware(BaseHTTPMiddleware, dispatch=protect)
 
 if __name__ == "__main__":
-    print(f"Tessera · {ORIGIN}/", flush=True)
+    with Path(__file__).with_name("pixi.toml").open("rb") as manifest:
+        version = tomllib.load(manifest)["workspace"]["version"]
+    print(f"Tessera {version} · {ORIGIN}/", flush=True)
     if ORIGIN == LOCAL and sys.stdout.isatty() and not os.getenv("PRESENTER_KEY"):
         print("Local presenter key:", KEY)
     uvicorn.run(

@@ -1,4 +1,4 @@
-# Tessera
+# Tessera 0.1.0
 
 Virtual microscopy for teaching and learning.
 
@@ -62,7 +62,7 @@ Wait for the field to sharpen before saving. Your browser builds the PDF locally
 
 ### Teach a live session
 
-1. **Start:** open a slide and choose **Present**. On a local install, enter the presenter key printed in the terminal, or the one set through `PRESENTER_KEY`, and keep it private. On campus, the university sign-in decides who may present.
+1. **Start:** open a slide and choose **Present**. On a local install, enter the presenter key printed in the terminal, or the one set through `PRESENTER_KEY`, and keep it private. On campus, the university gateway checks your SSO permissions. You never need to enter a presenter key.
 2. **Share:** project the QR card, or share the link (**Copy join link**) or the eight-character code. **Show QR** reopens the card. The code only lets students follow, never present.
 3. **Teach:** move between slides with the library or the arrows. Students see your slide, view, visible pins and finished strokes. **Save slide** builds a teaching set, which is separate from any set you had before presenting.
 4. **Finish:** download any teaching PDFs you need, then choose **Stop presenting**. This ends your class only, clears the teaching set and restores your earlier view.
@@ -208,31 +208,46 @@ Keep the defaults until you have tested a class switching slides together on rep
 Tessera has no user accounts, sign-in pages, uploads or database. Everyone admitted can read the whole published collection, including notes files, so use a separate installation if courses need different access. Moodle links work directly, while embedding Tessera in another site's frame is blocked.
 
 1. **Prepare slides offline** with an administrator account and publish them as in [Add a collection](#add-a-collection), copying each `.dzi` last. Keep originals elsewhere, and remove the synthetic sample before publishing.
-2. **Install and run** the production environment, substituting your real public address:
+2. **Install and run** the production environment, setting the real public address and supplying `TESSERA_GATEWAY_SECRET` through the service environment before startup:
 
    ```sh
    pixi install --locked -e production
    TESSERA_ORIGIN=https://tessera.example.edu pixi run -e production serve
    ```
 
+   - **Secret:** use at least 32 characters. Generate a random secret with `openssl rand -base64 32`. Store it only in the service environment and the gateway configuration, never in `config.toml` or Git. Tessera refuses to start on campus without it.
    - **Permissions:** give the service account read-only access to the project and slides, and use a read-only mount for slides if you can. Keep Pixi's cache separate.
    - **Address:** Tessera listens only on 127.0.0.1, port 8770 by default. If you set `TESSERA_PORT`, point the gateway at it.
    - **Environment:** this one leaves out the slide preparation and test tools. An already provisioned environment can run `python -B server.py` directly.
 3. **Put the entire site behind campus HTTPS and sign-in** on a dedicated host.
    - Forward every route to Tessera, and preserve the public `Host` and `Origin` headers.
+   - Redirect HTTP to HTTPS and send `Strict-Transport-Security` over HTTPS.
    - Block direct access to the backend, and keep its loopback interface away from untrusted local processes.
    - Don't serve the `public` folder separately.
    - Make sure the sign-in redirect keeps the `?session=` part of join links.
 4. **Let the gateway decide who presents.**
+   - Map an SSO group or policy to presenter access at the gateway. IT can change who presents without changing Tessera. Tessera does not read SSO claims itself.
    - Strip any incoming `X-Tessera-Presenter` header.
-   - For instructors only, allow POST to `/live/` and `/live/{code}` and set `X-Tessera-Presenter: 1`. Everyone else needs only GET and HEAD.
-   - Pass `X-Session-Token` through unchanged and never log it.
-   - The local presenter key is ignored on campus.
+   - For authorized presenters only, allow POST to `/live/` and `/live/{code}` and set `X-Tessera-Presenter` to the gateway secret. Everyone else needs only GET and HEAD.
+   - Only the gateway and Tessera share this secret. Keep it out of browsers. It authorizes presentation requests only. The gateway must enforce sign-in for every route.
+   - Pass `X-Session-Token` through unchanged. Never log it or the secret.
+   - Setting an external HTTPS `TESSERA_ORIGIN` disables the local `PRESENTER_KEY`. It cannot override campus policy.
 5. **Apply timeouts, rate limits and a 2,000,000-byte request limit** at the gateway. Don't log request bodies, presenter secrets or sensitive slide names. Tessera itself keeps no access log.
 
 **Caching:** keep `tile_cache_seconds = 0` on shared computers. With a positive value, only slide descriptors and image tiles get `Cache-Control: private, max-age=N`, so a browser may reuse them after logout, or after a slide has been replaced, until they expire. Everything else stays `private, no-store`. Make sure the gateway preserves these headers.
 
 **One process:** live classes are held in memory, so Tessera always runs a single worker, even if `WEB_CONCURRENCY` is set. All live requests must reach the same instance. Each shared view is limited to 500 pins of up to 2,000 characters, 1,000 strokes and 50,000 points in total. These limits are safeguards, not a measured classroom capacity.
+
+### Campus acceptance checklist
+
+Test through the university gateway before opening a class.
+
+- [ ] Verify signed-out visitors cannot read the library, tiles, notes or live sessions. Repeat after signing out.
+- [ ] Confirm a presenter can start a class and a student can follow but cannot present.
+- [ ] Scan a session QR code while signed out. Verify sign-in returns the student to the right class.
+- [ ] Switch slides and share annotations. Confirm private comments stay private and two presenters can teach independently.
+- [ ] Stop one class and verify its followers disconnect. In another class, disconnect the presenter without stopping and check expiry after `session_seconds` from the last update.
+- [ ] Try real scanner slides at the expected class size. Check loading, zoom, synchronized slide changes and PDF downloads.
 
 ### If one process is not enough
 
@@ -286,6 +301,6 @@ Run `pixi run fmt` before committing to format the Python code and sort its impo
 
 ### Release checklist
 
+- **Check the version.** Match the README and `pixi.toml` workspace version to the Git tag (for example, `v0.1.0`). The server prints the workspace version at startup.
 - **Run both test suites.** Preview dependency updates with `pixi run check-updates`, and check upstream advisories for the vendored OpenSeadragon and pdf-lib. Repeat after dependency changes and before each term.
-- **Check access through the real gateway.** Signed-out visitors must not reach tiles, notes, live classes or the library. Test instructor and student roles, including signing out.
-- **Before rollout, try it with real scanner images.** Check download permissions, PDF output and the expected classroom load.
+- **Before rollout**, complete the [campus acceptance checklist](#campus-acceptance-checklist).
