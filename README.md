@@ -11,6 +11,11 @@
   <a href="#hosting-at-a-university">Hosting</a>
 </p>
 
+<p align="center">
+  <img src="docs/tessera-demo.gif" width="924" alt="A teacher finds a kidney slide, zooms to a pin, circles a glomerulus, exports a PDF and shares a live annotation with a student."><br>
+  <sub>Slide images from the <a href="https://www.proteinatlas.org/learn/dictionary/normal/kidney">Human Protein Atlas</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). Annotations added for this demo. <a href="tools/atlas/sample.csv">Slide sources</a> · <a href="tools/atlas/README.md#credits-and-reuse">Credits</a></sub>
+</p>
+
 - **Browse** a slide library by organ, stain, organism or collection.
 - **Annotate** slides with pins and drawings.
 - **Save** fields of interest and download them as a PDF with your own comments.
