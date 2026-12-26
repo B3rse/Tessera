@@ -72,7 +72,17 @@ class AtlasTests(unittest.TestCase):
             return httpx2.Response(200, content=tile)
 
         with httpx2.Client(transport=httpx2.MockTransport(handler)) as client:
-            build.run_sample(client, slides, root / "cache")
+            build.run_sample(client, root)
+            catalogue = root / "library.csv"
+            with catalogue.open(encoding="utf-8", newline="") as file:
+                self.assertEqual(
+                    list(csv.DictReader(file)),
+                    [{key: row[key] for key in build.FIELDS} for row in rows],
+                )
+            custom = "id,title\ncustom,Teaching slide\n"
+            catalogue.write_text(custom)
+            build.run_sample(client, root)
+            self.assertEqual(catalogue.read_text(), custom)
         self.assertEqual(len(list(slides.glob("*.dzi"))), 11)
         for r in rows:
             name = r["id"]
@@ -96,13 +106,15 @@ class AtlasTests(unittest.TestCase):
             )
 
     def test_sample_preserves_notes_without_descriptor(self):
-        slides = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        slides = root / "slides"
+        slides.mkdir(parents=True)
         row = list(build.selection(manifest=build.SAMPLE))[-1]
         notes = slides / (row["id"] + ".json")
         notes.write_text('{"pins": []}')
         with patch.object(build, "build_rows") as download:
             with self.assertRaises(FileExistsError):
-                build.run_sample(None, slides)
+                build.run_sample(None, root)
             download.assert_not_called()
         self.assertEqual(notes.read_text(), '{"pins": []}')
 

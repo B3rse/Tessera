@@ -137,7 +137,7 @@ async function openLibrary() {
     return;
   }
   for (const row of catalogue) {
-    row.title ||= row.id.replaceAll('-', ' ');
+    row.title ||= row.id;
     titles.set(row.id, row.title);
     row.collection ||= [];
     row.search = [

@@ -65,6 +65,43 @@ class Startup(unittest.TestCase):
             ):
                 self.launch(**env)
 
+    def test_library_path(self):
+        module, _ = self.launch()
+        self.assertEqual(module["LIBRARY"], module["ROOT"])
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        for path in ("", "relative", str(root)):
+            with (
+                self.subTest(path=path),
+                self.assertRaisesRegex(ValueError, "TESSERA_LIBRARY"),
+            ):
+                self.launch(TESSERA_LIBRARY=path)
+        (root / "slides").mkdir()
+        module, _ = self.launch(TESSERA_LIBRARY=str(root))
+        self.assertEqual(module["LIBRARY"], root)
+        alias = root / "alias"
+        alias.symlink_to(root)
+        with self.assertRaisesRegex(ValueError, "TESSERA_LIBRARY"):
+            self.launch(TESSERA_LIBRARY=str(alias))
+        alias.unlink()
+        alias.mkdir()
+        (alias / "slides").symlink_to(root / "slides")
+        with self.assertRaisesRegex(ValueError, "TESSERA_LIBRARY"):
+            self.launch(TESSERA_LIBRARY=str(alias))
+
+    def test_external_library_skips_demo(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        script = root / "tools/generate_demo.py"
+        script.parent.mkdir()
+        script.write_bytes(Path("tools/generate_demo.py").read_bytes())
+        with (
+            patch.dict(os.environ, {"TESSERA_LIBRARY": str(root)}, clear=True),
+            patch("sys.argv", [str(script), "--if-empty"]),
+            self.assertRaises(SystemExit) as exit_status,
+        ):
+            runpy.run_path(str(script))
+        self.assertEqual(exit_status.exception.code, 0)
+        self.assertFalse((root / "slides").exists())
+
     def test_bad_port(self):
         for port in ("0", "80", "1023", "08770", "65536", "-2", "abc", ""):
             with (
@@ -93,13 +130,16 @@ class Classroom(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        root = Path(directory.name).resolve() / "public"
-        self.enterContext(patch.object(server, "PUBLIC", root))
+        # The temporary directory plays the checkout: app files and the library.
+        self.root = Path(directory.name).resolve()
+        (self.root / "public").mkdir()
+        self.enterContext(patch.object(server, "PUBLIC", self.root / "public"))
+        self.enterContext(patch.object(server, "LIBRARY", self.root))
         self.enterContext(patch.object(server, "ORIGIN", server.LOCAL))
         self.enterContext(patch.object(server, "rooms", {}))
         self.enterContext(patch.dict(server.SERVER, tile_cache_seconds=0))
-        self.slides = root / "slides"
-        self.slides.mkdir(parents=True)
+        self.slides = self.root / "slides"
+        self.slides.mkdir()
         for name in ("a.dzi", "b.dzi", "a.json", "private.svs"):
             (self.slides / name).touch()
         self.client = self.enterContext(TestClient(server.app, base_url=server.LOCAL))
@@ -178,12 +218,49 @@ class Classroom(unittest.TestCase):
                 "frame-ancestors", response.headers["content-security-policy"]
             )
 
+    def test_external_library(self):
+        root = self.root / "shared"
+        self.enterContext(patch.object(server, "LIBRARY", root))
+        slides = root / "slides"
+        level = slides / "c_files" / "0"
+        level.mkdir(parents=True)
+        (level / "0_0.jpg").write_bytes(b"tile")
+        (slides / "c.dzi").write_text("descriptor")
+        (slides / "c.json").write_text("{}")
+        (server.PUBLIC / "index.html").write_text("viewer")
+        (root / "index.html").write_text("private")
+        (self.root / "library.csv").write_text("id,title\nc,Local\n")
+        self.assertEqual(self.client.get("/library.json").json(), [{"id": "c"}])
+        csv = root / "library.csv"
+        csv.write_text("id,title,private\nc,Shared,hidden\n")
+        (row,) = self.client.get("/library.json").json()
+        self.assertEqual(row["title"], "Shared")
+        self.assertNotIn("private", row)
+        self.assertEqual(self.client.get("/").text, "viewer")
+        self.assertEqual(self.client.get("/slides/c.dzi").text, "descriptor")
+        self.assertEqual(self.client.get("/slides/c.json").json(), {})
+        self.assertEqual(self.client.get("/slides/c_files/0/0_0.jpg").content, b"tile")
+        for slide, status in (("a", 422), ("c", 201)):
+            response = self.client.post(
+                "/live/", json={**VIEW, "slide": slide}, headers=self.headers
+            )
+            self.assertEqual(response.status_code, status)
+        csv.unlink()
+        csv.symlink_to(self.root / "library.csv")
+        self.assertEqual(self.client.get("/library.json").json(), [{"id": "c"}])
+        (slides / "c_files" / "1").symlink_to(level)
+        (slides / "link.dzi").symlink_to(self.slides / "a.dzi")
+        for path in (
+            "library.csv",
+            "slides/a.dzi",
+            "slides/link.dzi",
+            "slides/c_files/1/0_0.jpg",
+        ):
+            self.assertEqual(self.client.get("/" + path).status_code, 404)
+
     def test_catalogue(self):
-        csv = server.PUBLIC.parent / "library.csv"
-        example = server.PUBLIC.parent / "library.example.csv"
-        example.write_text("id,title\na,Example\n")
-        self.assertEqual(server.read_catalogue()["a"]["title"], "Example")
-        self.assertEqual(self.client.get("/library.example.csv").status_code, 404)
+        csv = server.LIBRARY / "library.csv"
+        self.assertEqual(server.read_catalogue(), {})
         csv.write_text(
             'id,title,collections,private\na,"Kidney, normal",A | B,hidden\nc,Missing,C,hidden\n',
             encoding="utf-8-sig",
@@ -197,7 +274,7 @@ class Classroom(unittest.TestCase):
         self.assertEqual(rows[0]["organism"], "")
 
     def test_broken_catalogue_keeps_slides(self):
-        csv = server.PUBLIC.parent / "library.csv"
+        csv = server.LIBRARY / "library.csv"
         for content in (
             "id,title\na,Coração\n".encode("cp1252"),  # Saved in a legacy encoding.
             # An unclosed quote turns the rest of a long file into one field.

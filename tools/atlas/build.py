@@ -275,6 +275,16 @@ def build_rows(client, rows, slides, cache):
         build(client, row, slides, cache)
 
 
+def write_catalogue(root, rows):
+    with TemporaryDirectory(dir=root) as tmp:
+        catalogue = Path(tmp) / "library.csv"
+        with catalogue.open("w", newline="", encoding="utf-8") as file:
+            writer = csv.DictWriter(file, fieldnames=FIELDS, extrasaction="ignore")
+            writer.writeheader()
+            writer.writerows(rows)
+        catalogue.replace(root / "library.csv")
+
+
 def run(client, root, limit=None):
     rows = list(selection(limit))
     marker = root / "atlas-manifest.csv"
@@ -292,22 +302,21 @@ def run(client, root, limit=None):
         root.mkdir(parents=True, exist_ok=True)
         marker.write_bytes(MANIFEST.read_bytes())
     build_rows(client, rows, slides, root / "work")
-    catalogue = root / "library.csv.part"
-    with catalogue.open("w", newline="", encoding="utf-8") as file:
-        writer = csv.DictWriter(file, fieldnames=FIELDS, extrasaction="ignore")
-        writer.writeheader()
-        writer.writerows(rows)
-    catalogue.replace(root / "library.csv")
+    write_catalogue(root, rows)
     print(f"Ready: {len(rows)} slides in {root}")
 
 
-def run_sample(client, slides=ROOT / "public/slides", cache=ROOT / ".pixi/atlas"):
+def run_sample(client, root=ROOT):
+    slides = root / "slides"
     rows = list(selection(manifest=SAMPLE))
     for row in rows:
         notes = slides / (row["id"] + ".json")
         if notes.exists() and not notes.with_suffix(".dzi").exists():
             raise FileExistsError(f"Move {notes} aside before downloading samples.")
-    build_rows(client, rows, slides, cache)
+    build_rows(client, rows, slides, root / ".pixi/atlas")
+    catalogue = root / "library.csv"
+    if not catalogue.exists() and not catalogue.is_symlink():
+        write_catalogue(root, rows)
 
 
 def main():

@@ -27,9 +27,9 @@ pixi run start
 
 Then open [Tessera](http://127.0.0.1:8770/). Stop the server with Ctrl+C.
 
-The first run downloads the locked environment and, if the library is empty, creates a synthetic sample slide. Later runs reuse both. The lockfile covers Apple Silicon and Linux x86-64.
+By default the first run downloads the locked environment and creates a synthetic sample slide if the library is empty. Later runs reuse both. To use an [external library](#external-library), set `TESSERA_LIBRARY` before starting. The lockfile covers Apple Silicon and Linux x86-64.
 
-For 11 real tissue examples, run `pixi run atlas` once and refresh the page. See [Sample slides](#sample-slides) for the separate 1,000-slide build or [Add a collection](#add-a-collection) for your own material.
+For 11 real tissue examples in the default library, run `pixi run atlas` once and refresh the page. See [Sample slides](#sample-slides) for the separate 1,000-slide build or [Add a collection](#add-a-collection) for your own material.
 
 To use another port, run `TESSERA_PORT=8771 pixi run start` and open [port 8771](http://127.0.0.1:8771/). Any free port from 1024 to 65535 works, and local join links and QR codes follow it.
 
@@ -90,22 +90,50 @@ Open the join link, or choose **Join session** and type the code.
 
 ## Building your library
 
+### External library
+
+A library is a folder holding a `slides/` directory and an optional `library.csv`. By default, the Tessera checkout itself is the library. To use another folder, such as one on a mounted filesystem, set `TESSERA_LIBRARY` to its absolute path.
+
+```text
+/data/histology/
+├── library.csv              optional catalogue
+└── slides/                  required directory
+    ├── case01.dzi
+    ├── case01_files/
+    └── case01.json          optional notes
+```
+
+```sh
+TESSERA_LIBRARY=/data/histology pixi run start
+```
+
+Tessera reads only this library and skips demo generation, even when the directory is empty. A missing `slides/` directory or a symlink in its path stops startup. Use a physical path without `..` components. Unset the variable to use the checkout again. The viewer assets and `config.toml` always come from the checkout.
+
+Multiple instances can read the same library. Give each a read-only mount and a different port on the same host. For example, run this in another terminal while the first instance runs on port 8770.
+
+```sh
+TESSERA_LIBRARY=/data/histology TESSERA_PORT=8771 pixi run start
+```
+
+Each instance has its own live sessions. Keep the presenter and followers on the same instance. All readers see the same published collection. Use one administrator to publish changes.
+
 ### Add a collection
 
 A collection is a name in a CSV column. All slides share one directory, and the same slide can belong to several collections without duplicating any tiles.
 
 ```text
 Tessera/
-├── library.csv                       optional catalogue for the entire library
-└── public/
-    └── slides/
-        ├── case01.dzi                required Deep Zoom descriptor
-        ├── case01_files/             required matching tile pyramid
-        │   ├── 0/0_0.jpg
-        │   ├── 1/0_0.jpg
-        │   └── …                     all levels through full resolution
-        └── case01.json               optional pins and drawings
+├── library.csv                   optional catalogue for the entire library
+└── slides/
+    ├── case01.dzi                required Deep Zoom descriptor
+    ├── case01_files/             required matching tile pyramid
+    │   ├── 0/0_0.jpg
+    │   ├── 1/0_0.jpg
+    │   └── …                     all levels through full resolution
+    └── case01.json               optional pins and drawings
 ```
+
+Run all commands below from the Tessera checkout so Pixi can find the project. For an [external library](#external-library), edit its `library.csv` in step 3 and set `library` to its absolute path in step 4.
 
 **1. Prepare the slide.** Choose a unique ID of 1–100 ASCII letters, digits, underscores or hyphens. Case matters. Keep originals outside the checkout. Tessera reads Deep Zoom pyramids with JPEG or PNG tiles. Use `.jpg` for library thumbnails, which come from level 7. A single TIFF, SVS, NDPI or JPEG file must first be converted.
 
@@ -143,7 +171,7 @@ Use a JSON object. Both `pins` and `strokes` are optional. To show a source in t
 
 Personal comments are excluded from this file. Anyone with library access can retrieve the notes, including hidden pins.
 
-**3. Add a catalogue row.** Edit the existing `library.csv` in the project root. For a first library, create it with the header below. If you use the examples and have no `library.csv` yet, copy `library.example.csv` first to retain their metadata. Append one row per slide ID. To add an existing slide to another collection, update that row.
+**3. Add a catalogue row.** Edit `library.csv` in the library folder. For a first library, create it with the header below. Append one row per slide ID. To add an existing slide to another collection, update that row.
 
 ```csv
 id,title,organism,organ,stain,category,collections
@@ -154,17 +182,18 @@ case02,"Kidney, transverse",Mouse,Kidney,PAS,Normal,Renal histology
 **4. Publish and verify.** With an unused ID, copy the tiles and optional notes first, then the descriptor. Publishing a descriptor makes the slide discoverable even if its catalogue row is missing. Avoid symlinks. When replacing existing material, schedule maintenance and back up the library first.
 
 ```sh
-mkdir -p public/slides
-cp -R ../prepared/case01_files public/slides/ &&
-  { test ! -f ../prepared/case01.json || cp ../prepared/case01.json public/slides/; } &&
-  cp ../prepared/case01.dzi public/slides/
+library=.  # For external storage, use library=/data/histology
+mkdir -p "$library/slides" &&
+  cp -R ../prepared/case01_files "$library/slides/" &&
+  { test ! -f ../prepared/case01.json || cp ../prepared/case01.json "$library/slides/"; } &&
+  cp ../prepared/case01.dzi "$library/slides/"
 ```
 
-Refresh the viewer, open [case01](http://127.0.0.1:8770/?slide=case01), zoom in, check pins and filter by **Renal histology**. Use **Copy collection link** to share it in Moodle. No server restart or index rebuild is needed. Git ignores both `library.csv` and `public/slides/`. Back them up together.
+Refresh the viewer, open [case01](http://127.0.0.1:8770/?slide=case01), zoom in, check pins and filter by **Renal histology**. Use **Copy collection link** to share it in Moodle. No server restart or index rebuild is needed. In the checkout, Git ignores both `library.csv` and `slides/`. Back them up together.
 
 ### The catalogue
 
-Tessera reads `library.csv` when present and otherwise uses [library.example.csv](library.example.csv). Save comma-separated UTF-8 with the exact header above. Quote values containing commas and double any embedded quotation marks. If decoding or CSV parsing fails, the server logs a warning and lists slide IDs until the file is fixed.
+The catalogue is optional. Without `library.csv`, Tessera uses slide IDs as titles, including `demo` for the synthetic slide. Save comma-separated UTF-8 with the exact header above. Quote values containing commas and double any embedded quotation marks. If decoding or CSV parsing fails, the server logs a warning and lists slide IDs until the file is fixed.
 
 | Column | Meaning |
 | --- | --- |
@@ -174,7 +203,7 @@ Tessera reads `library.csv` when present and otherwise uses [library.example.csv
 | organ, stain, category | Optional, searchable fields |
 | collections | Optional sets separated by `\|`, such as `Human Protein Atlas\|First-year teaching` |
 
-Only slides that exist in `public/slides/` appear. Slides missing from the catalogue use their ID as the title. Everyone who can open Tessera can see every field and slide ID, so use neutral names for assessments. Give collections names that stay distinct once lowercased with hyphens, because that is how collection links match them.
+Only slides in the selected slide directory appear. Slides missing from the catalogue use their ID as the title. Everyone who can open Tessera can see every field and slide ID, so use neutral names for assessments. Give collections names that stay distinct once lowercased with hyphens, because that is how collection links match them.
 
 ### Sample slides
 
@@ -182,11 +211,11 @@ Use one command to choose a dataset. The existing viewer and all custom librarie
 
 | Command | Result | Destination |
 | --- | --- | --- |
-| `pixi run atlas` | 10 Human Protein Atlas survey slides and a higher-resolution kidney | Current `public/slides/` |
+| `pixi run atlas` | 10 Human Protein Atlas survey slides and a higher-resolution kidney | The checkout's `slides/` |
 | `pixi run atlas full --plan` | Show the selection counts without fetching data | Terminal only |
 | `pixi run atlas full` | 50 full-resolution human sections, 650 human IHC images and 300 mouse sections | Separate `../atlas-full/` directory |
 
-The sample skips existing descriptors and preserves your catalogue. Keep full builds outside the checkout so generated slides and working files stay out of Git. To skip the synthetic demo on a fresh install, run `pixi run atlas` before the first `pixi run start`. Otherwise remove only `demo.dzi`, `demo.json` and the `demo_files/` directory from `public/slides/` once the samples are in. `pixi run demo` regenerates the demo and resets its notes.
+The demo and sample preparation commands always target the checkout, even when `TESSERA_LIBRARY` is set. The sample skips existing descriptors and creates `library.csv` from [sample.csv](tools/atlas/sample.csv) if absent. Existing catalogues stay unchanged. Keep full builds outside the checkout so generated slides and working files stay out of Git. To skip the synthetic demo on a fresh install, run `pixi run atlas` before the first `pixi run start`. Otherwise remove only `demo.dzi`, `demo.json` and the `demo_files/` directory from `slides/` once the samples are in. `pixi run demo` regenerates the demo and resets its notes.
 
 **The full build is large.** Start with `pixi run atlas full --per-collection 1` for a three-slide trial. Check the [atlas guide](tools/atlas/README.md) for storage, resuming, publishing and source credits. All downloaded slides work offline.
 
@@ -225,6 +254,7 @@ Tessera has no user accounts, sign-in pages, uploads or database. Everyone admit
    ```
 
    - **Secret:** use at least 32 characters. Generate a random secret with `openssl rand -base64 32`. Store it only in the service environment and the gateway configuration, never in `config.toml` or Git. Tessera refuses to start on campus without it.
+   - **External library:** set `TESSERA_LIBRARY` in the service environment to use [shared storage](#external-library). Keep the library outside the web root.
    - **Permissions:** give the service account read-only access to the project and slides, and use a read-only mount for slides if you can. Keep Pixi's cache separate.
    - **Address:** Tessera listens only on 127.0.0.1, port 8770 by default. If you set `TESSERA_PORT`, point the gateway at it.
    - **Environment:** this one leaves out the slide preparation and test tools. An already provisioned environment can run `python -B server.py` directly.
@@ -232,7 +262,7 @@ Tessera has no user accounts, sign-in pages, uploads or database. Everyone admit
    - Forward every route to Tessera, and preserve the public `Host` and `Origin` headers.
    - Redirect HTTP to HTTPS and send `Strict-Transport-Security` over HTTPS.
    - Block direct access to the backend, and keep its loopback interface away from untrusted local processes.
-   - Don't serve the `public` folder separately.
+   - Don't serve the `public` or `slides` folders separately, so Tessera's path checks always apply.
    - Make sure the sign-in redirect keeps the `?session=` part of join links.
 4. **Let the gateway decide who presents.**
    - Map an SSO group or policy to presenter access at the gateway. IT can change who presents without changing Tessera. Tessera does not read SSO claims itself.
@@ -310,6 +340,6 @@ Run `pixi run fmt` before committing to format the Python code and sort its impo
 
 ### Release checklist
 
-- **Check the version.** Match the `pixi.toml` workspace version to the Git tag (for example, `v0.1.0`). The server prints it at startup.
+- **Check the version.** Match the `pixi.toml` workspace version to the Git tag, prefixed with `v`. The server prints it at startup.
 - **Run both test suites.** Preview dependency updates with `pixi run check-updates`, and check upstream advisories for the vendored OpenSeadragon and pdf-lib. Repeat after dependency changes and before each term.
 - **Before rollout**, complete the [campus acceptance checklist](#campus-acceptance-checklist).

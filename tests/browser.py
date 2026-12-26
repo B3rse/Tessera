@@ -28,7 +28,7 @@ def sample_library(root):
         "Kidney,Human,Kidney,Teaching set|Human atlas\n"
         "Liver,Mouse,Liver,Teaching set\n"
     )
-    slides = public / "slides"
+    slides = root / "slides"
     slides.mkdir()
     for name in ("Kidney", "Liver"):
         (slides / f"{name}.dzi").write_text(
@@ -40,7 +40,7 @@ def sample_library(root):
             folder = slides / f"{name}_files" / str(level)
             folder.mkdir(parents=True)
             Image.new("RGB", (2**level, 2**level), "pink").save(folder / "0_0.jpg")
-    return public
+    return root
 
 
 class BrowserTests(unittest.TestCase):
@@ -48,7 +48,8 @@ class BrowserTests(unittest.TestCase):
     def setUpClass(cls):
         temp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(temp.cleanup)
-        server.PUBLIC = sample_library(Path(temp.name).resolve())
+        server.LIBRARY = sample_library(Path(temp.name).resolve())
+        server.PUBLIC = server.LIBRARY / "public"
         server.KEY = secrets.token_urlsafe()
         sock = socket.socket()
         sock.bind(("127.0.0.1", 0))

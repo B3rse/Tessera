@@ -1,7 +1,8 @@
 .pixi/
 __pycache__/
 .DS_Store
-public/slides/
+/slides/
+/public/slides/
 .env
 *.svs
 *.ndpi

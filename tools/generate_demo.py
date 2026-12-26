@@ -7,9 +7,10 @@ from math import cos, sin
 from pathlib import Path
 from random import Random
 
-folder_root = Path(__file__).resolve().parents[1] / "public/slides"
+folder_root = Path(__file__).resolve().parents[1] / "slides"
 if "--if-empty" in sys.argv and (
-    os.getenv("TESSERA_ORIGIN")
+    "TESSERA_LIBRARY" in os.environ
+    or os.getenv("TESSERA_ORIGIN")
     or folder_root.is_symlink()
     or any(folder_root.glob("*.dzi"))
 ):

@@ -8,7 +8,7 @@ and a prior inventory run are unnecessary.
 
 | Command | Slides | Destination |
 | --- | ---: | --- |
-| `pixi run atlas` or `pixi run atlas sample` | 11 | Current `public/slides/` |
+| `pixi run atlas` or `pixi run atlas sample` | 11 | The checkout's `slides/` |
 | `pixi run atlas full --per-collection 1` | 3 | Separate `../atlas-full/` |
 | `pixi run atlas full --per-collection 10` | 30 | Same directory, larger trial |
 | `pixi run atlas full` | 1,000 | Same directory, complete selection |
@@ -26,9 +26,13 @@ Existing slide descriptors are skipped. If a sample has notes but no descriptor,
 the build stops before downloading. Back up the notes outside the slide folder
 and move them aside before retrying.
 The synthetic demo stays in place, so
-remove only `demo.dzi`, `demo.json` and the `demo_files/` directory from `public/slides/` if you no longer want it.
-If you have your own `library.csv`, merge the sample rows from
-[`library.example.csv`](../../library.example.csv) once to include their filters.
+remove only `demo.dzi`, `demo.json` and the `demo_files/` directory from
+`slides/` if you no longer want it.
+
+After downloading, the builder creates `library.csv` in the checkout from the
+first seven columns of [sample.csv](sample.csv). If a catalogue already exists,
+it stays unchanged. Add any missing sample rows using those seven columns
+to enable their filters.
 
 ### Full
 
@@ -87,16 +91,16 @@ du -sh "$dataset/slides" "$dataset/work"
   resuming. `work/` holds downloaded originals and annotation files. Keep
   both outside the web root.
 
-For a fresh checkout, publish the full build before running `pixi run start`
-so the synthetic demo is never generated. The copy needs space for a second
-set of tiles. Run from the repository root with `dataset` set as above.
+After the build finishes, serve it directly without copying tiles. From
+the checkout, with `dataset` set as above, run
 
 ```sh
-test ! -e public/slides && test ! -e library.csv &&
-  cp -R "$dataset/slides" public/slides &&
-  cp "$dataset/library.csv" library.csv &&
-  pixi run start
+TESSERA_LIBRARY="$(cd "$dataset" && pwd -P)" pixi run start
 ```
+
+Multiple instances can use the same [external library](../../README.md#external-library)
+read-only. Only the slide files and public catalogue fields are exposed.
+Keep the build outside the web root and finish any rebuild before serving it.
 
 See [Add a collection](../../README.md#add-a-collection) for details.
 

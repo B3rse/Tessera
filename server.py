@@ -21,7 +21,19 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route
 
-PUBLIC = Path(__file__).resolve().parent / "public"
+ROOT = Path(__file__).resolve().parent
+PUBLIC = ROOT / "public"
+# A library holds slides/ and an optional library.csv. By default, the checkout.
+LIBRARY = ROOT
+if "TESSERA_LIBRARY" in os.environ:
+    LIBRARY = Path(os.environ["TESSERA_LIBRARY"])
+    slides = LIBRARY / "slides"
+    if not slides.is_dir() or slides.resolve() != slides:
+        raise ValueError(
+            "TESSERA_LIBRARY must be an absolute path to a library with a slides/ "
+            "directory, without symlinks"
+        )
+
 ASSETS = {
     "index.html",
     "style.css",
@@ -66,7 +78,7 @@ def settings(section, keys):
     return values
 
 
-CONFIG = tomllib.loads((PUBLIC.parent / "config.toml").read_text(encoding="utf-8"))
+CONFIG = tomllib.loads((ROOT / "config.toml").read_text(encoding="utf-8"))
 SERVER = settings(
     "server",
     "max_sessions session_seconds max_view_bytes concurrency_limit tile_cache_seconds",
@@ -107,10 +119,9 @@ class View(Payload):
     strokes: list[Stroke] = Field(max_length=1000)
 
 
-def published(path):
+def published(file):
     # The administrator controls the tree. Never follow links out of it.
-    file = PUBLIC / path
-    return file.resolve() == file and file.is_file()
+    return file.is_file() and file.resolve() == file
 
 
 @lru_cache(maxsize=1)
@@ -120,18 +131,19 @@ def slide_names(folder, modified_ns):
 
 
 def slide_ids():
-    folder = PUBLIC / "slides"
+    folder = LIBRARY / "slides"
     if folder.is_symlink() or not folder.is_dir():
         return frozenset()
     return slide_names(folder, folder.stat().st_mtime_ns)
 
 
 def has_slide(name):
-    return name in slide_ids() and published(f"slides/{name}.dzi")
+    return name in slide_ids() and published(LIBRARY / f"slides/{name}.dzi")
 
 
 def library(request):
-    ids = sorted(name for name in slide_ids() if published(f"slides/{name}.dzi"))
+    folder = LIBRARY / "slides"
+    ids = sorted(name for name in slide_ids() if published(folder / f"{name}.dzi"))
     metadata = read_catalogue()
     return JSONResponse([{"id": name, **metadata.get(name, {})} for name in ids])
 
@@ -139,10 +151,8 @@ def library(request):
 def read_catalogue():
     """Only expose public teaching fields for the published slide IDs."""
     metadata = {}
-    catalogue = PUBLIC.parent / "library.csv"
-    if not catalogue.exists() and not catalogue.is_symlink():
-        catalogue = PUBLIC.parent / "library.example.csv"
-    if catalogue.is_file() and not catalogue.is_symlink():
+    catalogue = LIBRARY / "library.csv"
+    if published(catalogue):
         try:
             with catalogue.open(encoding="utf-8-sig", newline="") as file:
                 for row in csv.DictReader(file):
@@ -165,14 +175,17 @@ def read_catalogue():
 
 def static(request):
     path = request.path_params["path"] or "index.html"
-    if path not in ASSETS:
+    if path in ASSETS:
+        file = PUBLIC / path
+    else:
         match = SLIDE.fullmatch(path)
         if not match or not has_slide(match[1]):
             raise HTTPException(404)
-    if not published(path):
+        file = LIBRARY / path
+    if not published(file):
         raise HTTPException(404)
     mime = "application/xml" if path.endswith(".dzi") else None
-    response = FileResponse(PUBLIC / path, media_type=mime)
+    response = FileResponse(file, media_type=mime)
     ttl = SERVER["tile_cache_seconds"]
     if (
         ttl
@@ -307,7 +320,7 @@ async def protect(request, call_next):
 app.add_middleware(BaseHTTPMiddleware, dispatch=protect)
 
 if __name__ == "__main__":
-    with Path(__file__).with_name("pixi.toml").open("rb") as manifest:
+    with (ROOT / "pixi.toml").open("rb") as manifest:
         version = tomllib.load(manifest)["workspace"]["version"]
     print(f"Tessera {version} · {ORIGIN}/", flush=True)
     if ORIGIN == LOCAL and sys.stdout.isatty() and not os.getenv("PRESENTER_KEY"):
