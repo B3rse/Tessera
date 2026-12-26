@@ -1,6 +1,15 @@
-# Tessera 0.1.0
+<h1 align="center">
+  <img src="docs/tessera.png" width="72" align="middle" alt="A smiling pink cell dissolving into mosaic tiles">
+  Tessera
+</h1>
 
-Virtual microscopy for teaching and learning.
+<p align="center">
+  <strong>Virtual microscopy for teaching and learning.</strong><br>
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#using-tessera">Guide</a> ·
+  <a href="#building-your-library">Library</a> ·
+  <a href="#hosting-at-a-university">Hosting</a>
+</p>
 
 - **Browse** a slide library by organ, stain, organism or collection.
 - **Annotate** slides with pins and drawings.
@@ -301,6 +310,6 @@ Run `pixi run fmt` before committing to format the Python code and sort its impo
 
 ### Release checklist
 
-- **Check the version.** Match the README and `pixi.toml` workspace version to the Git tag (for example, `v0.1.0`). The server prints the workspace version at startup.
+- **Check the version.** Match the `pixi.toml` workspace version to the Git tag (for example, `v0.1.0`). The server prints it at startup.
 - **Run both test suites.** Preview dependency updates with `pixi run check-updates`, and check upstream advisories for the vendored OpenSeadragon and pdf-lib. Repeat after dependency changes and before each term.
 - **Before rollout**, complete the [campus acceptance checklist](#campus-acceptance-checklist).
