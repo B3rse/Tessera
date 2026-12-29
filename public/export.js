@@ -1,4 +1,4 @@
-import { deck, active, el, session, v, config } from './state.js';
+import { deck, active, el, session, v, config, tileOptions } from './state.js';
 import { draftState, snapshots, renderDeck } from './deck.js';
 
 import { capture } from './capture.js';
@@ -38,7 +38,7 @@ async function renderSaved(view) {
     animationTime: 0,
     maxZoomPixelRatio: 1000,
     minZoomLevel: 0.0001,
-    imageLoaderLimit: config.imageLoaderLimit,
+    ...tileOptions,
   });
   let timer;
   try {

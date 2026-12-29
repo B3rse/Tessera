@@ -8,7 +8,7 @@ import {
   draftState,
   storeDraft,
 } from './deck.js';
-import { updateNavigation, restoreFilters } from './library.js';
+import { choose, updateNavigation, restoreFilters } from './library.js';
 
 // Public codes identify rooms. Only the creating tab keeps the write token.
 let busy = false,
@@ -42,7 +42,7 @@ function controls() {
 
 v.addHandler('slide-changing', ({ slide }) => {
   if (session.personal) {
-    followComments.set(active.slide, el('comment').value);
+    if (active.slide) followComments.set(active.slide, el('comment').value);
     el('comment').value = followComments.get(slide) || '';
   }
   controls();
@@ -55,16 +55,24 @@ v.addHandler('slide-failed', () => {
   } else controls();
 });
 
-v.addHandler('slide-ready', controls);
-v.addOnceHandler('slide-ready', () => {
+let started = false;
+function startSync() {
+  if (started) return;
+  started = true;
   setInterval(sync, config.pollMs);
   el('session').hidden = false;
-  const code = new URLSearchParams(location.search).get('session');
-  if (code) join(code);
+}
+
+v.addHandler('slide-ready', controls);
+v.addOnceHandler('slide-ready', startSync);
+v.addHandler('session-requested', async ({ code, fallback }) => {
+  startSync();
+  await join(code, fallback);
+  if (!session.personal) choose(fallback);
 });
 
 function pause() {
-  followComments.set(active.slide, el('comment').value);
+  if (active.slide) followComments.set(active.slide, el('comment').value);
   const saved = session.personal;
   session.personal = null;
   last = '';
@@ -161,7 +169,7 @@ async function startPresentation() {
   el('joinCode').textContent = code;
   el('joinHint').textContent =
     location.hostname === '127.0.0.1'
-      ? 'Local preview only. Phones need a university-hosted link. On this Mac, open the link in another tab.'
+      ? 'Local preview only. Phones need a university-hosted link. On this computer, open the link in another tab.'
       : 'Scan with your camera or enter this code in Join session.';
   session.sessionCode = code;
   last = data;
@@ -223,7 +231,7 @@ async function read(code) {
   return response.json();
 }
 
-async function join(input) {
+async function join(input, fallback = null) {
   const code = input.trim().toUpperCase();
   if (!/^[A-Z2-9]{8}$/.test(code))
     return state('Enter an eight-character code');
@@ -233,11 +241,12 @@ async function join(input) {
     session.sessionCode = code;
     setTool('pan');
     if (
+      active.ready &&
       deck.savedSlides.has(active.slide) &&
       !deck.drafts.get(active.slide)?.frozen
     )
       storeDraft(draftState());
-    session.personal = snapshot();
+    session.personal = active.ready ? snapshot() : { slide: fallback };
     controls();
     showView(view);
     last = JSON.stringify(view);

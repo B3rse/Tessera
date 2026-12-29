@@ -5,10 +5,12 @@ import csv
 import os
 import re
 import secrets
+import stat
 import sys
 import tomllib
 from functools import lru_cache
 from pathlib import Path
+from threading import Lock
 from typing import Annotated
 from urllib.parse import urlsplit
 
@@ -16,8 +18,8 @@ import segno
 import uvicorn
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.applications import Starlette
+from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException
-from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route
 
@@ -119,59 +121,109 @@ class View(Payload):
     strokes: list[Stroke] = Field(max_length=1000)
 
 
-def published(file):
+def entry_stat(path, kind=stat.S_IFREG):
+    try:
+        info = path.lstat()
+    except OSError:
+        return None
+    return info if stat.S_IFMT(info.st_mode) == kind else None
+
+
+def published_stat(file):
     # The administrator controls the tree. Never follow links out of it.
-    return file.is_file() and file.resolve() == file
+    info = entry_stat(file)
+    return info if info and file.resolve() == file else None
+
+
+def file_version(info):
+    """Fingerprint a real file or directory, including atomic replacements."""
+    if info is None:
+        return None
+    return info.st_dev, info.st_ino, info.st_mtime_ns, info.st_ctime_ns, info.st_size
 
 
 @lru_cache(maxsize=1)
-def slide_names(folder, modified_ns):
-    """Match exact IDs even on case-insensitive disks. Refresh on directory changes."""
-    return frozenset(p.stem for p in folder.glob("*.dzi") if re.fullmatch(NAME, p.stem))
+def slide_names(folder, stamp):
+    """Keep the exact spelling even on case-insensitive disks."""
+    with os.scandir(folder) as entries:
+        return frozenset(
+            entry.name[:-4]
+            for entry in entries
+            if entry.name.endswith(".dzi")
+            and re.fullmatch(NAME, entry.name[:-4])
+            and entry.is_file(follow_symlinks=False)
+        )
+
+
+slides_lock = Lock()
 
 
 def slide_ids():
-    if SLIDES.is_symlink() or not SLIDES.is_dir():
+    info = entry_stat(SLIDES, stat.S_IFDIR)
+    if info is None:
         return frozenset()
-    return slide_names(SLIDES, SLIDES.stat().st_mtime_ns)
-
-
-def published_descriptor(name):
-    return published(SLIDES / f"{name}.dzi")
+    with slides_lock:
+        return slide_names(SLIDES, file_version(info))
 
 
 def has_slide(name):
-    return name in slide_ids() and published_descriptor(name)
+    # Recheck the descriptor itself even on a cache hit. The caller checks
+    # the full parent path via the requested file or the live slide root.
+    return name in slide_ids() and entry_stat(SLIDES / f"{name}.dzi") is not None
+
+
+@lru_cache(maxsize=1)
+def catalogue_bytes(ids, csv_stamp):
+    metadata = read_catalogue() if csv_stamp else {}
+    return JSONResponse(
+        [{"id": name, **metadata.get(name, {})} for name in sorted(ids)]
+    ).body
+
+
+catalogue_lock = Lock()
 
 
 def library(request):
-    ids = sorted(filter(published_descriptor, slide_ids()))
-    metadata = read_catalogue()
-    return JSONResponse([{"id": name, **metadata.get(name, {})} for name in ids])
+    if SLIDES.resolve() != SLIDES:
+        return JSONResponse([])
+    # Only one request should build the first catalogue after a change.
+    with catalogue_lock:
+        ids = slide_ids()
+        csv_stamp = file_version(published_stat(LIBRARY / "library.csv"))
+        try:
+            body = catalogue_bytes(ids, csv_stamp)
+        except OSError as error:
+            # Retry a transient read failure even if the CSV hasn't changed.
+            print(
+                f"Ignoring library.csv: {type(error).__name__}",
+                file=sys.stderr,
+                flush=True,
+            )
+            body = catalogue_bytes(ids, None)
+    return Response(body, media_type="application/json")
 
 
 def read_catalogue():
     """Only expose public teaching fields for the published slide IDs."""
     metadata = {}
     catalogue = LIBRARY / "library.csv"
-    if published(catalogue):
-        try:
-            with catalogue.open(encoding="utf-8-sig", newline="") as file:
-                for row in csv.DictReader(file):
-                    fields = {
-                        k: (row.get(k) or "").strip()
-                        for k in ("title", "organism", "organ", "stain", "category")
-                    }
-                    fields["collection"] = [
-                        c.strip()
-                        for c in (row.get("collections") or "").split("|")
-                        if c.strip()
-                    ]
-                    metadata[(row.get("id") or "").strip()] = fields
-        except (UnicodeDecodeError, csv.Error) as error:
-            # A broken catalogue must not hide the slides themselves.
-            print(f"Ignoring {catalogue.name}: {error}", file=sys.stderr, flush=True)
-            return {}
+    try:
+        with catalogue.open(encoding="utf-8-sig", newline="") as file:
+            for row in csv.DictReader(file):
+                fields = {
+                    k: (row.get(k) or "").strip()
+                    for k in ("title", "organism", "organ", "stain", "category")
+                }
+                fields["collection"] = [
+                    c.strip()
+                    for c in (row.get("collections") or "").split("|")
+                    if c.strip()
+                ]
+                metadata[(row.get("id") or "").strip()] = fields
+    except (UnicodeDecodeError, csv.Error) as error:
+        # A broken catalogue must not hide the slides themselves.
+        print(f"Ignoring {catalogue.name}: {error}", file=sys.stderr, flush=True)
+        return {}
     return metadata
 
 
@@ -184,10 +236,11 @@ def static(request):
         if not match or not has_slide(match[1]):
             raise HTTPException(404)
         file = SLIDES / path.removeprefix("slides/")
-    if not published(file):
+    info = published_stat(file)
+    if info is None:
         raise HTTPException(404)
     mime = "application/xml" if path.endswith(".dzi") else None
-    response = FileResponse(file, media_type=mime)
+    response = FileResponse(file, media_type=mime, stat_result=info)
     ttl = SERVER["tile_cache_seconds"]
     if (
         ttl
@@ -223,7 +276,7 @@ async def read_view(request):
     if request.headers.get("content-type", "").split(";")[0] != "application/json":
         raise HTTPException(415)
     length = request.headers.get("content-length", "")
-    if not re.fullmatch("[0-9]{1,7}", length) or not 0 < int(length) <= MAX_BYTES:
+    if not re.fullmatch("[0-9]{1,12}", length) or not 0 < int(length) <= MAX_BYTES:
         raise HTTPException(413)
     try:
         async with asyncio.timeout(5):
@@ -232,7 +285,7 @@ async def read_view(request):
             raise HTTPException(400)
         if data != b"null":
             view = View.model_validate_json(data)
-            if not has_slide(view.slide):
+            if SLIDES.resolve() != SLIDES or not has_slide(view.slide):
                 raise HTTPException(422)
             if sum(map(len, view.strokes)) > 50000:
                 raise HTTPException(422)
@@ -303,23 +356,38 @@ app = Starlette(
 )
 
 
-async def protect(request, call_next):
-    if request.headers.get("host") != urlsplit(ORIGIN).netloc:
-        return Response(f"Open {ORIGIN}/", status_code=400, media_type="text/plain")
-    response = await call_next(request)
-    response.headers.setdefault("Cache-Control", "private, no-store")
-    response.headers.update(
-        {
-            "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'none'",
-            "X-Content-Type-Options": "nosniff",
-            "Referrer-Policy": "no-referrer",
-            "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
-        }
-    )
-    return response
+SECURITY_HEADERS = {
+    "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+}
 
 
-app.add_middleware(BaseHTTPMiddleware, dispatch=protect)
+class Protect:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+
+        async def send_with_headers(message):
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers.setdefault("Cache-Control", "private, no-store")
+                headers.update(SECURITY_HEADERS)
+            await send(message)
+
+        if Headers(scope=scope).get("host") != urlsplit(ORIGIN).netloc:
+            error = Response(
+                f"Open {ORIGIN}/", status_code=400, media_type="text/plain"
+            )
+            return await error(scope, receive, send_with_headers)
+        await self.app(scope, receive, send_with_headers)
+
+
+app.add_middleware(Protect)
 
 if __name__ == "__main__":
     with (ROOT / "pixi.toml").open("rb") as manifest:

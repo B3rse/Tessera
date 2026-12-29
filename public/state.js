@@ -14,6 +14,12 @@ async function loadConfig() {
 }
 const config = await loadConfig();
 
+const tileOptions = {
+  imageLoaderLimit: config.imageLoaderLimit,
+  tileRetryMax: 1,
+  tileRetryDelay: 1000,
+};
+
 // Viewer lifecycle events: slide-selected, slide-changing, slide-ready, slide-failed.
 const v = OpenSeadragon({
   id: 'view',
@@ -23,7 +29,7 @@ const v = OpenSeadragon({
   navigatorPosition: 'BOTTOM_RIGHT',
   animationTime: 0.45,
   maxZoomPixelRatio: 3,
-  imageLoaderLimit: config.imageLoaderLimit,
+  ...tileOptions,
 });
 
 const active = {
@@ -40,4 +46,4 @@ const active = {
 };
 const session = { sessionCode: '', presenter: null, personal: null };
 const deck = { drafts: new Map(), savedSlides: new Set(), exporting: false };
-export { v, el, active, config, session, deck };
+export { v, el, active, config, session, deck, tileOptions };

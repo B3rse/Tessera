@@ -82,6 +82,13 @@ function choose(id) {
   if (session.personal || active.pending) return;
   // A saved slide may be outside the current library filters.
   if (!positions.has(id)) resetFilters();
+  history.replaceState(null, '', slideUrl(id));
+  library.close();
+  if (active.ready && id === active.slide) updateNavigation();
+  else v.raiseEvent('slide-selected', { id });
+}
+
+function slideUrl(id) {
   const url = new URL(location.pathname, location.origin);
   url.searchParams.set('slide', id);
   if (el('collection').value)
@@ -92,10 +99,7 @@ function choose(id) {
   }
   if (el('results').classList.contains('rows')) options.set('layout', 'list');
   url.hash = options.toString();
-  history.replaceState(null, '', url);
-  library.close();
-  if (active.ready && id === active.slide) updateNavigation();
-  else v.raiseEvent('slide-selected', { id });
+  return url;
 }
 
 function updateNavigation() {
@@ -158,9 +162,23 @@ async function openLibrary() {
     el(key).onchange = filterSlides;
   }
   const valid = restoreFilters();
-  const requested = new URLSearchParams(location.search).get('slide');
-  const id = requested || matches[0]?.id;
-  if (!valid || !positions.has(id)) {
+  const params = new URLSearchParams(location.search);
+  const id = params.get('slide') || matches[0]?.id;
+  const code = params.get('session');
+  const available = valid && positions.has(id);
+  if (code) {
+    // Keep a usable personal slide even if the link's filters are stale.
+    if (!matches.length) resetFilters();
+    const fallback = available ? id : matches[0].id;
+    if (!available) {
+      const url = slideUrl(fallback);
+      url.searchParams.set('session', code);
+      history.replaceState(null, '', url);
+    }
+    v.raiseEvent('session-requested', { code, fallback });
+    return;
+  }
+  if (!available) {
     el('status').textContent = !valid
       ? 'Collection unavailable'
       : 'Slide unavailable';

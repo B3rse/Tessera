@@ -157,6 +157,8 @@ class Classroom(unittest.TestCase):
         response = self.client.get("/", headers={"host": "localhost:8770"})
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.text, f"Open {server.LOCAL}/")
+        self.assertIn("no-store", response.headers["cache-control"])
+        self.assertIn("frame-ancestors", response.headers["content-security-policy"])
 
     def test_tiles(self):
         level = self.slides / "a_files" / "0"
@@ -219,6 +221,48 @@ class Classroom(unittest.TestCase):
                 "frame-ancestors", response.headers["content-security-policy"]
             )
 
+    def test_catalogue_cache_refreshes(self):
+        csv = self.root / "library.csv"
+        csv.write_text("id,title\na,First\n")
+        with patch.object(
+            server, "read_catalogue", wraps=server.read_catalogue
+        ) as read:
+            first = self.client.get("/library.json")
+            self.assertEqual(self.client.get("/library.json").content, first.content)
+            read.assert_called_once()
+        self.assertEqual(first.json()[0]["title"], "First")
+
+        # A publisher can replace the CSV with the same size and timestamp.
+        tmp = self.root / "new.csv"
+        tmp.write_text("id,title\na,Other\n")
+        os.utime(tmp, ns=(csv.stat().st_atime_ns, csv.stat().st_mtime_ns))
+        tmp.replace(csv)
+        self.assertEqual(self.client.get("/library.json").json()[0]["title"], "Other")
+        csv.unlink()
+        (self.slides / "c.dzi").touch()
+        (self.slides / "b.dzi").unlink()
+        self.assertEqual(
+            self.client.get("/library.json").json(), [{"id": "a"}, {"id": "c"}]
+        )
+
+    def test_cached_id_cannot_publish_linked_descriptor(self):
+        level = self.slides / "a_files" / "0"
+        level.mkdir(parents=True)
+        (level / "0_0.jpg").touch()
+        self.assertEqual(self.client.get("/slides/a_files/0/0_0.jpg").status_code, 200)
+        descriptor = self.slides / "a.dzi"
+        descriptor.unlink()
+        descriptor.symlink_to(self.slides / "b.dzi")
+        # Even if the filesystem still reports the old directory stamp.
+        with patch.object(server, "slide_ids", return_value={"a", "b"}):
+            for path in ("a.dzi", "a.json", "a_files/0/0_0.jpg"):
+                self.assertEqual(self.client.get("/slides/" + path).status_code, 404)
+            self.assertEqual(
+                self.client.post("/live/", json=VIEW, headers=self.headers).status_code,
+                422,
+            )
+        self.assertEqual(self.client.get("/library.json").json(), [{"id": "b"}])
+
     def test_external_library(self):
         root = self.root / "shared"
         self.enterContext(patch.object(server, "LIBRARY", root))
@@ -262,7 +306,6 @@ class Classroom(unittest.TestCase):
 
     def test_catalogue(self):
         csv = server.LIBRARY / "library.csv"
-        self.assertEqual(server.read_catalogue(), {})
         csv.write_text(
             'id,title,collections,private\na,"Kidney, normal",A | B,hidden\nc,Missing,C,hidden\n',
             encoding="utf-8-sig",
@@ -288,6 +331,22 @@ class Classroom(unittest.TestCase):
                     response = self.client.get("/library.json")
                 self.assertEqual(response.json(), [{"id": "a"}, {"id": "b"}])
                 self.assertIn("library.csv", str(stderr.write.call_args_list))
+
+    def test_catalogue_recovers_after_temporary_read_error(self):
+        csv = self.root / "library.csv"
+        csv.write_text("id,title\na,Kidney\n")
+        error = PermissionError(13, "Permission denied", str(csv))
+        with (
+            patch.object(Path, "open", side_effect=error),
+            patch("sys.stderr") as stderr,
+        ):
+            response = self.client.get("/library.json")
+        self.assertEqual(response.json(), [{"id": "a"}, {"id": "b"}])
+        warning = str(stderr.write.call_args_list)
+        self.assertIn("library.csv", warning)
+        self.assertNotIn(str(self.root), warning)
+        # No file changes between requests.
+        self.assertEqual(self.client.get("/library.json").json()[0]["title"], "Kidney")
 
     def test_read_only(self):
         for method in ("POST", "PUT", "DELETE"):

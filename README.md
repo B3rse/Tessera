@@ -87,7 +87,9 @@ Several teachers can present at once, even on the same slide. Restarting the ser
 
 ### Follow as a student
 
-Open the join link, or choose **Join session** and type the code.
+A join link opens directly on the teacher's slide. If you already have a slide open, choose **Join session** and type the code to keep your place.
+
+When you leave a class you joined by link, or if the link has expired, Tessera opens the slide specified in the link or the first matching slide. If the filters match nothing, Tessera clears them and opens the first slide in the library.
 
 - **Save slide** keeps a private copy of the teacher's view, together with your own comments.
 - **Explore independently** returns you to your own slides, where you can annotate saved views. **Resume following** catches up with the teacher.
@@ -198,7 +200,7 @@ Refresh the viewer, open [case01](http://127.0.0.1:8770/?slide=case01), zoom in,
 
 ### The catalogue
 
-The catalogue is optional. Without `library.csv`, Tessera uses slide IDs as titles, including `demo` for the synthetic slide. Save comma-separated UTF-8 with the exact header above. Quote values containing commas and double any embedded quotation marks. If decoding or CSV parsing fails, the server logs a warning and lists slide IDs until the file is fixed.
+The catalogue is optional. Without `library.csv`, Tessera uses slide IDs as titles, including `demo` for the synthetic slide. Save comma-separated UTF-8 with the exact header above. Quote values containing commas and double any embedded quotation marks. If decoding or CSV parsing fails, the server logs a warning and lists slide IDs until the file is fixed. If a temporary read error prevents access to the CSV, the viewer still lists slide IDs. Refresh the viewer to retry without editing the CSV or restarting Tessera.
 
 | Column | Meaning |
 | --- | --- |
@@ -207,6 +209,8 @@ The catalogue is optional. Without `library.csv`, Tessera uses slide IDs as titl
 | organism | Optional, such as `Human` or `Mouse` |
 | organ, stain, category | Optional, searchable fields |
 | collections | Optional sets separated by `\|`, such as `Human Protein Atlas\|First-year teaching` |
+
+Tessera keeps one copy of the public catalogue in server memory. It checks the slide directory and CSV for changes on each catalogue request and refreshes automatically. On network storage, allow for filesystem metadata delays. The server still checks the descriptor and file path on each slide request.
 
 Only slides in the selected slide directory appear. Slides missing from the catalogue use their ID as the title. Everyone who can open Tessera can see every field and slide ID, so use neutral names for assessments. Give collections names that stay distinct once lowercased with hyphens, because that is how collection links match them.
 
@@ -235,16 +239,16 @@ Every setting is a whole number of at least 1 unless noted. Browsers receive onl
 | `[server]` · `max_sessions` | 32 | Teachers presenting at the same time. It does not cap student numbers. |
 | `[server]` · `session_seconds` | 180 | Idle seconds before a class without presenter updates expires. It must be longer than `pollMs + heartbeatMs`, with room for several heartbeats. |
 | `[server]` · `max_view_bytes` | 2,000,000 | Largest view a presenter can share. |
-| `[server]` · `concurrency_limit` | 256 | Connections the server handles at once. Beyond it, requests get HTTP 503. Minimum 2. |
+| `[server]` · `concurrency_limit` | 256 | Uvicorn returns HTTP 503 when open connections or active tasks reach this limit. Minimum 2. |
 | `[server]` · `tile_cache_seconds` | 0 | Zero turns browser caching off. A positive value lets browsers privately cache slide images for that many seconds (see [Hosting](#hosting-at-a-university)). |
 | `[viewer]` · `pollMs` | 1000 | Milliseconds between student updates. Longer means fewer requests but slower following. |
 | `[viewer]` · `heartbeatMs` | 5000 | Milliseconds between presenter updates when the view doesn't change. |
 | `[viewer]` · `snapshotMiB` | 64 | Per-tab memory budget for saved-slide images. The oldest images are dropped first and rebuilt from the server when exported. |
 | `[viewer]` · `snapshotPixels` | 2048 | Longest side of a saved-slide image, in pixels. |
 | `[viewer]` · `pageSize` | 24 | Library results per page. |
-| `[viewer]` · `imageLoaderLimit` | 6 | Image downloads a viewer runs at once. Lower values soften request bursts but may slow zooming. |
+| `[viewer]` · `imageLoaderLimit` | 4 | Concurrent downloads per image loader. Lower values soften request bursts but may slow zooming. |
 
-Keep the defaults until you have tested a class switching slides together on representative images.
+The viewer and PDF renderer allow one retry after a one-second delay if a tile fails to load. Test simultaneous zooms and slide changes on representative images before tuning the limits. Check for HTTP 503 responses even if the viewer looks ready. If Uvicorn logs `Exceeded concurrency limit`, check server resources before raising the limit.
 
 ## Hosting at a university
 
@@ -280,38 +284,73 @@ Tessera has no user accounts, sign-in pages, uploads or database. Everyone admit
 
 **Caching:** keep `tile_cache_seconds = 0` on shared computers. With a positive value, only slide descriptors and image tiles get `Cache-Control: private, max-age=N`, so a browser may reuse them after logout, or after a slide has been replaced, until they expire. Everything else stays `private, no-store`. Make sure the gateway preserves these headers.
 
-**One process:** live classes are held in memory, so Tessera always runs a single worker, even if `WEB_CONCURRENCY` is set. All live requests must reach the same instance. Each shared view is limited to 500 pins of up to 2,000 characters, 1,000 strokes and 50,000 points in total. These limits are safeguards, not a measured classroom capacity.
+Each Tessera instance runs one worker, even if `WEB_CONCURRENCY` is set. Live classes are held in memory. All live requests must reach the same instance. Each shared view is limited to 500 pins of up to 2,000 characters, 1,000 strokes and 50,000 points in total. These limits are safeguards, not a measured classroom capacity.
 
 ### Campus acceptance checklist
 
 Test through the university gateway before opening a class.
 
 - [ ] Verify signed-out visitors cannot read the library, tiles, notes or live sessions. Repeat after signing out.
-- [ ] Confirm a presenter can start a class and a student can follow but cannot present.
-- [ ] Scan a session QR code while signed out. Verify sign-in returns the student to the right class.
+- [ ] Confirm a presenter can start a class and a student can follow but cannot present. Verify the gateway strips client-supplied `X-Tessera-Presenter` and injects its own value only for authorized presenter requests.
+- [ ] Scan a session QR code while signed out. Verify sign-in preserves `?session=` and returns the student to the right class.
 - [ ] Switch slides and share annotations. Confirm private comments stay private and two presenters can teach independently.
 - [ ] Stop one class and verify its followers disconnect. In another class, disconnect the presenter without stopping and check expiry after `session_seconds` from the last update.
 - [ ] Try real scanner slides at the expected class size. Check loading, zoom, synchronized slide changes and PDF downloads.
 
 ### If one process is not enough
 
-Keep the single process unless classroom tests show that bursts of tile requests delay live updates or cause HTTP 503 errors. Check storage and network first, because splitting traffic adds neither bandwidth nor disk speed.
+Start with one instance behind campus SSO. Change one thing at a time and
+repeat the same test. Stop when the class can open, zoom and follow reliably.
 
-**The next step** would be two instances of the same release on separate loopback ports, behind one public address:
+1. **Measure on campus.** Complete the [acceptance checklist](#campus-acceptance-checklist).
+   Test both shared and different slides, then a live class. Compare first and
+   repeat catalogue requests, zoom, slide changes and time to see a teacher's
+   update. Count HTTP 503s, retries and missing tiles alongside gateway and
+   server CPU, memory, network and storage latency.
+2. **If network storage is slow, try a local SSD.** Keep the central library
+   for administration. Between classes, stage and verify a complete copy of
+   `slides/` and `library.csv` on the app host. The [measured atlas](tools/atlas/README.md#measured-full-build)
+   used about 40 GiB for serving. Allow room for staging and rollback.
+   Set `TESSERA_LIBRARY` to the absolute, symlink-free directory containing
+   `slides/` and `library.csv`. Give Tessera read-only access and restart
+   between classes.
+3. **If many viewers request the same tiles, evaluate gateway caching.**
+   This requires a separate cache policy and security review. Tessera's
+   [current headers prohibit shared caching](https://www.rfc-editor.org/rfc/rfc9111.html#section-3).
+   Keep it off unless the gateway can authorize every request, including hits,
+   and preserve `private, no-store` for browsers. See the safeguards below.
+4. **If tile bursts delay live updates, isolate live traffic.** Run two
+   instances with different `TESSERA_PORT` values. At the gateway, send
+   `/live/` and every `/live/{code}` request to one instance (e.g. port
+   8770). Send all other paths to the other instance (e.g. 8771). Both
+   instances still expose all routes, so enforce this split at the gateway.
+5. **If the static side saturates, add instances.** Distribute only non-live
+   traffic across two to four loopback ports (e.g. 8771–8774). Keep the same
+   release, public origin, gateway secret, settings and read-only library
+   across instances. Keep direct access blocked. Each process has its own
+   catalogue cache and concurrency limit.
 
-- **Live instance:** every `/live/` request.
-- **Static instance:** everything else.
-- **Both:** one worker each, with the same public origin, configuration and read-only slide tree. Keep file serving inside Tessera so its path checks stay in effect.
+Before using split routing in class, check that restarting a static instance
+leaves active classes running, that two teachers remain isolated and that
+both route groups require sign-in. To roll back, route everything to the
+live instance between classes.
 
-**What it needs first:** Tessera has no setting yet to make an instance serve only its own routes, so that small change comes first, keeping today's combined mode as the default.
+#### Gateway cache safeguards
 
-**Before switching, check:**
+Changing `tile_cache_seconds` controls **private browser caching**. Shared
+gateway storage would need explicit permission for eligible responses.
+Do not globally ignore cache headers. Before enabling a cache, verify the following.
 
-- Teachers stay isolated from each other.
-- Restarting the static instance leaves classes running.
-- Neither route group is reachable without signing in.
-
-To roll back, route everything to one instance between classes.
+- Authenticate and authorize before every lookup. Separate caches by site,
+  library and access policy. Test signed-out and unauthorized requests against
+  a warm cache.
+- Admit only successful, complete GET responses for published `.dzi`
+  descriptors and JPEG or PNG tiles. Exclude notes, the catalogue, configuration,
+  live traffic, redirects, errors and responses that set cookies.
+- Start with a short lifetime (e.g. five minutes). Combine simultaneous misses
+  for the same tile into one upstream request where supported
+  ([NGINX example](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_cache_lock)).
+  Purge affected entries when replacing or withdrawing slides or changing access.
 
 ## Development
 
@@ -332,14 +371,14 @@ pixi run -e browser browser-test
 
 Run `pixi run fmt` before committing to format the Python code and sort its imports.
 
-- **`pixi run test`** covers server startup and limits, Host checks, served paths and cache headers, a broken catalogue, library discovery, presentation permissions, isolation and expiry, and the offline atlas tools.
+- **`pixi run test`** covers server startup and limits, Host checks, served paths and cache headers, catalogue refresh, temporary read errors and malformed CSVs, library discovery, presentation permissions, isolation and expiry, and the offline atlas tools.
 - **`browser-test`** drives a real browser over temporary slides. It covers:
-  - loading and recovery, including malformed notes;
+  - loading and recovery, including tile retries and malformed notes;
   - search and filters;
   - drawing, pins and source credits;
   - saved views, snapshot eviction and PDF exports;
   - private comments and the unsaved-work warning;
-  - live classes, including presenters stopping or reloading.
+  - live classes, including direct joins, expired links, stale filters and presenters stopping or reloading.
 
   It needs Playwright Chromium or Google Chrome. Run `pixi run -e browser playwright install chromium` once if neither is installed.
 

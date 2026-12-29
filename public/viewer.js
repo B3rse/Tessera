@@ -182,7 +182,8 @@ function display(s) {
   render();
 }
 function showView(view) {
-  if (view.slide === active.slide && active.ready) return display(view);
+  if (view.slide === active.slide && active.ready && view.width)
+    return display(view);
   active.item = null;
   active.pending = view;
   v.raiseEvent('slide-changing', { slide: view.slide });

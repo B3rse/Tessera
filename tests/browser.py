@@ -7,6 +7,7 @@ import shutil
 import socket
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -90,6 +91,24 @@ class BrowserTests(unittest.TestCase):
         page.goto(server.ORIGIN)
         expect(page.locator("#status")).to_contain_text("Cannot load configuration")
         page.reload()
+        expect(page.locator("#pdf")).to_be_enabled()
+
+    def test_tile_retry(self):
+        page = self.new_page()
+        tile = "/slides/Kidney_files/7/0_0.jpg"
+        # The navigator can request the same tile as the main viewer.
+        attempts = []
+
+        def outage(route):
+            attempts.append(time.monotonic())
+            if attempts[-1] - attempts[0] < 0.5:
+                route.fulfill(status=503)
+            else:
+                route.continue_()
+
+        page.route("**" + tile, outage)
+        with page.expect_response(lambda r: r.url.endswith(tile) and r.status == 200):
+            page.goto(server.ORIGIN)
         expect(page.locator("#pdf")).to_be_enabled()
 
     def test_snapshot_eviction(self):
@@ -507,6 +526,40 @@ class BrowserTests(unittest.TestCase):
             teacher.click("#present")
             expect(student.locator("body.following")).to_have_count(0)
             expect(teacher.locator("#comment")).to_have_value("Private")
+
+    def test_direct_session_join_skips_first_slide(self):
+        teacher = self.open_viewer("?slide=Liver")
+        teacher.once("dialog", lambda dialog: dialog.accept(server.KEY))
+        teacher.click("#present")
+        code = teacher.inner_text("#joinCode")
+        teacher.click("#doneCard")
+        requests = []
+        student = self.new_page()
+        student.on("request", lambda req: requests.append(req.url))
+        link = "?session=" + code
+        student.goto(server.ORIGIN + "/" + link + "&slide=Kidney#query=no-such-tissue")
+        expect(student.locator("body.following")).to_have_count(1)
+        expect(student.locator("#title")).to_have_text("Liver")
+        expect(student.locator("#pdf")).to_be_enabled()
+        self.assertFalse(any("/slides/Kidney" in url for url in requests))
+        student.click("#leave")
+        expect(student.locator("#title")).to_have_text("Kidney")
+        expect(student.locator("#pdf")).to_be_enabled()
+        expect(student.locator("#position")).to_have_text("1 / 2")
+        student.reload()
+        expect(student.locator("#pdf")).to_be_enabled()
+        teacher.click("#present")
+        expect(teacher.locator("#state")).to_have_text("Presentation ended")
+
+        expired = self.open_viewer(link + "#query=no-such-tissue")
+        expect(expired.locator("#title")).to_have_text("Kidney")
+        expect(expired.locator("#state")).to_have_text("Session not found or ended")
+
+    def test_invalid_join_keeps_matching_filters(self):
+        student = self.open_viewer("?session=bad#query=liver")
+        expect(student.locator("#state")).to_have_text("Enter an eight-character code")
+        expect(student.locator("#title")).to_have_text("Liver")
+        expect(student.locator("#position")).to_have_text("1 / 1")
 
 
 if __name__ == "__main__":

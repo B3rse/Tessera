@@ -12,4 +12,4 @@ heartbeatMs = 5000
 snapshotMiB = 64
 snapshotPixels = 2048
 pageSize = 24
-imageLoaderLimit = 6
+imageLoaderLimit = 4
