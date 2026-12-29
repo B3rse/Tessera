@@ -59,12 +59,41 @@ slides. The builder logs how many rows it skips for other plates or images.
 If no points match, the pin layer stays empty. Inspect annotation placement
 before using a slide in class.
 
-**Plan for several days.** The 50 HD pyramids alone have 2,945,547 tiles.
-Even the configured ceiling of 16 new tile requests per second implies over
-51 hours before network and filesystem delays. Check available space and
-file quotas, the source sites' download guidance and any institutional limits.
-The 30-slide trial used about 2.1 GiB for slides and 608 MiB for working
-files on one test filesystem. A full-size build has not yet been measured.
+#### Measured full build
+
+One build of the bundled 1,000 slides on NFS produced **3,282,490 JPEG
+tiles**. Serving the library used about **40 GiB**. Keeping the builder's
+cache brought the total to about **109 GiB**.
+
+| Directory | Apparent size | Allocated space | Contents |
+| --- | ---: | ---: | --- |
+| `slides/` | 34 GiB | 40 GiB | Tiles, descriptors and teaching notes |
+| `work/` | 69 GiB | 69 GiB | Cached source images and annotations |
+| **Total** | **103 GiB** | **109 GiB** | |
+
+These rounded figures describe the completed build. Allow extra space for
+temporary files and check both storage and file-count quotas. Millions of
+small tiles can use different amounts of space on different filesystems.
+The viewer only needs `slides/` and the 83 KiB `library.csv` to serve the
+catalogued collection. The 224 KiB `atlas-manifest.csv` stays with the build.
+
+| Collection | Slides | Slides with pins | Pins |
+| --- | ---: | ---: | ---: |
+| Human Protein Atlas (HD) | 50 | 50 | 485 |
+| Human Protein Atlas (IHC) | 650 | 0 | 0 |
+| Mouse Histology | 300 | 296 | 3,571 |
+| **Total** | **1,000** | **346** | **4,056** |
+
+Four mouse sections had source tables with headers only. The IHC images
+have no anatomical pins.
+
+**Plan for several days.** About 73 hours elapsed from start to completion,
+including a pause for an annotation repair. The 50 HD pyramids alone had
+2,945,547 tiles. At the builder's ceiling of 16 new tile requests per second,
+these take over 51 hours before network and filesystem delays. Check the
+source sites' download guidance and any institutional limits.
+
+#### Run and resume
 
 Run one builder per output directory. For example, on a server with tmux:
 
@@ -91,6 +120,7 @@ message, then compare the descriptor count with the planned slide count.
 dataset=../atlas-full
 find "$dataset/slides" -name '*.dzi' | wc -l
 du -sh "$dataset/slides" "$dataset/work"
+du -sh --apparent-size "$dataset/slides" "$dataset/work"  # GNU du
 ```
 
 The full builder reads [full.csv](full.csv) for both the complete manifest
