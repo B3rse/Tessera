@@ -54,8 +54,10 @@ To choose different slides, see [Build a custom selection](#build-a-custom-selec
 | Mouse Histology | 300 developmental sections from the Kaufman Atlas | Point labels from the terms tables where present. Coordinates scale with the image. |
 
 IHC and mouse images are tiled with libvips as JPEG pyramids. The longest side
-is capped at 8,192 pixels without enlargement. A table with no points yields
-an empty pin layer. Inspect annotation placement before using a slide in class.
+is capped at 8,192 pixels without enlargement. Kaufman tables can cover multiple
+slides. The builder logs how many rows it skips for other plates or images.
+If no points match, the pin layer stays empty. Inspect annotation placement
+before using a slide in class.
 
 **Plan for several days.** The 50 HD pyramids alone have 2,945,547 tiles.
 Even the configured ceiling of 16 new tile requests per second implies over
@@ -187,7 +189,7 @@ stain and collection names used for [credits](#credits-and-reuse).
 | --- | --- |
 | `dictionary.csv` | Keep the HPA source and JPEG pyramid URL (`.dzi`). Supply the matching dictionary JSON endpoint in `annotations`, even for slides without pins. |
 | `ihc.csv` | Keep the gene page and image URL. Set `stain` to `IHC` and leave `annotations` empty. |
-| `mouse.csv` | Keep the DOI as `source`. Get the direct image and optional terms table URLs from the linked record. Use `Mouse Histology` for `collections`. |
+| `mouse.csv` | Use the ID format `mouse-<plate>-<image>` (e.g. `mouse-15b-i`) to match annotation rows. Keep the DOI as `source`. Get the direct image and optional terms table URLs from the linked record. Use `Mouse Histology` for `collections`. |
 
 ### 3. Preview and build
 

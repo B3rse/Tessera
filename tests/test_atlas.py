@@ -121,11 +121,26 @@ class AtlasTests(unittest.TestCase):
     def test_mouse_scaling(self):
         text = "header\n===\n06\te\t1\tEMAPA:42\t500\t1000\tHeart"
         self.assertEqual(
-            build.mouse_pins(text, (1000, 2000), (250, 500)),
+            build.mouse_pins("mouse-06-e", text, (1000, 2000), (250, 500)),
             [dict(x=125, y=250, text="Heart")],
         )
         with self.assertRaises(ValueError):
-            build.mouse_pins(text, (1000, 800), (250, 200))
+            build.mouse_pins("mouse-06-e", text, (1000, 800), (250, 200))
+
+    def test_mouse_pins_match_plate_and_image_before_validation(self):
+        terms = (
+            "header\n===\n"
+            "15a\ti\t26\tEMAP:449\t492\t1662\tForebrain neural fold\n"
+            "15a\ti\t27\tEMAP:547\t602\t976\tFirst branchial arch artery\n"
+            "15b\th\t1\tEMAP:42\t100\t200\tOther image\n"
+            "15b \ti \t10\tEMAP:492\t1276\t838\tNeural lumen\n"
+        )
+        size = (2890, 1535)
+        self.assertEqual(
+            build.mouse_pins("mouse-15b-i", terms, size, size),
+            [{"x": 1276, "y": 838, "text": "Neural lumen"}],
+        )
+        self.assertEqual(build.mouse_pins("mouse-15b-d", terms, size, size), [])
 
     def test_bad_dictionary_response_is_not_cached(self):
         row = next(build.selection(1))
@@ -164,7 +179,7 @@ class AtlasTests(unittest.TestCase):
             ).encode(),
             ihc["image"]: image("JPEG", 320, 160),
             mouse["image"]: image("TIFF", 400, 200),
-            mouse["annotations"]: b"header\n===\n06\te\t1\tEMAPA:42\t100\t50\tHeart",
+            mouse["annotations"]: b"header\n===\n20a\te\t1\tEMAPA:42\t100\t50\tHeart",
         }
         requests = Counter()
 

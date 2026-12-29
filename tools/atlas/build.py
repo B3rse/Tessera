@@ -80,14 +80,24 @@ def hpa_pins(record, size):
     return pins
 
 
-def mouse_pins(terms, original, size):
+def mouse_pins(slide_id, terms, original, size):
     pins = []
+    skipped = 0
     for line in terms.splitlines()[2:]:
-        if line.strip():
-            fields = line.split("\t")
-            x = int(fields[4]) * size[0] / original[0]
-            y = int(fields[5]) * size[1] / original[1]
-            pins.append(pin(x, y, fields[6], size))
+        if not line.strip():
+            continue
+        fields = line.split("\t")
+        # A Kaufman terms table can cover more than one plate or image.
+        if f"mouse-{fields[0].strip()}-{fields[1].strip()}" != slide_id:
+            skipped += 1
+            continue
+        x = int(fields[4]) * size[0] / original[0]
+        y = int(fields[5]) * size[1] / original[1]
+        pins.append(pin(x, y, fields[6], size))
+    if skipped:
+        print(
+            f"  {slide_id}: skipped {skipped} annotations for other slides", flush=True
+        )
     return pins
 
 
@@ -237,7 +247,10 @@ def convert(client, row, work, tiles, tmp):
     if row["annotations"]:
         fetch(client, row["annotations"], work / "annotations")
         pins = mouse_pins(
-            (work / "annotations").read_text(encoding="utf-8"), original, size
+            row["id"],
+            (work / "annotations").read_text(encoding="utf-8"),
+            original,
+            size,
         )
     # A previous run may have stopped between the directory and DZI renames.
     if not tiles.exists():
